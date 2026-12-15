@@ -1,0 +1,1549 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:retro-hamsters:v1",
+  "title": "RetroHamstersV1",
+  "anyOf": [
+    {
+      "$ref": "#/definitions/GameEvent"
+    },
+    {
+      "$ref": "#/definitions/FxEvent"
+    },
+    {
+      "$ref": "#/definitions/SocialEvent"
+    },
+    {
+      "$ref": "#/definitions/State"
+    }
+  ],
+  "definitions": {
+    "GameId": {
+      "type": "string",
+      "minLength": 6,
+      "maxLength": 6,
+      "pattern": "^[0-9]{6}$"
+    },
+    "InstanceId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "Password": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 4,
+      "pattern": "^[0-9]{4}$"
+    },
+    "Token": {
+      "type": "string",
+      "minLength": 43,
+      "maxLength": 43,
+      "pattern": "^[a-zA-Z0-9_-]{43}$"
+    },
+    "Nickname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "Seat": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "HamsterNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "Color": {
+      "type": "string",
+      "enum": [
+        "red",
+        "blue",
+        "green",
+        "white",
+        "black",
+        "yellow",
+        "orange"
+      ]
+    },
+    "MapSize": {
+      "type": "string",
+      "enum": [
+        "small",
+        "medium",
+        "large",
+        "giant"
+      ]
+    },
+    "SpectatorMode": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
+      ]
+    },
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "lobby",
+        "playing",
+        "resolving",
+        "paused",
+        "finished"
+      ]
+    },
+    "Emote": {
+      "type": "string",
+      "enum": [
+        "hello",
+        "wow",
+        "gg",
+        "oops"
+      ]
+    },
+    "Point": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 479
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 269
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "Segment": {
+      "type": "array",
+      "items": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 479
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 480
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "additionalItems": false
+    },
+    "Terrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 480
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 270
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/Segment"
+            },
+            "minItems": 0,
+            "maxItems": 240
+          },
+          "minItems": 1,
+          "maxItems": 270
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "rows"
+      ]
+    },
+    "Settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "$ref": "#/definitions/MapSize"
+        },
+        "hamsters": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "spectators": {
+          "$ref": "#/definitions/SpectatorMode"
+        }
+      },
+      "required": [
+        "map",
+        "hamsters",
+        "spectators"
+      ]
+    },
+    "MapProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "$ref": "#/definitions/MapSize"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 480
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 270
+        }
+      },
+      "required": [
+        "size",
+        "width",
+        "height"
+      ]
+    },
+    "Rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "palette": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "minItems": 7,
+          "maxItems": 7
+        },
+        "maps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MapProfile"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "theme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "turnMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heartbeatMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "absenceMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "emptyMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "suddenDeathMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "suddenDeathDamage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "climb": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fallDamage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxWind": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pistol": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "damage": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "stock": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "damage",
+            "stock"
+          ]
+        },
+        "rocket": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "damage": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "stock": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minPower": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxPower": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "radius": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "crater": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "damage",
+            "stock",
+            "minPower",
+            "maxPower",
+            "radius",
+            "crater"
+          ]
+        }
+      },
+      "required": [
+        "palette",
+        "maps",
+        "theme",
+        "turnMs",
+        "heartbeatMs",
+        "absenceMs",
+        "emptyMs",
+        "suddenDeathMs",
+        "suddenDeathDamage",
+        "width",
+        "height",
+        "hp",
+        "maxSteps",
+        "climb",
+        "fallDamage",
+        "maxWind",
+        "pistol",
+        "rocket"
+      ]
+    },
+    "Hamster": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "$ref": "#/definitions/HamsterNumber"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 479
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 269
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "number",
+        "x",
+        "y",
+        "hp"
+      ]
+    },
+    "Player": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "name": {
+          "$ref": "#/definitions/Nickname"
+        },
+        "color": {
+          "$ref": "#/definitions/Color"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "hamsters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Hamster"
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "inventory": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pistol": {
+              "type": "null"
+            },
+            "rocket": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "pistol",
+            "rocket"
+          ]
+        }
+      },
+      "required": [
+        "seat",
+        "name",
+        "color",
+        "ready",
+        "connected",
+        "hamsters",
+        "inventory"
+      ]
+    },
+    "Turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "hamster": {
+          "$ref": "#/definitions/HamsterNumber"
+        },
+        "wind": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remainingMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "seat",
+        "hamster",
+        "wind",
+        "deadline",
+        "remainingMs"
+      ]
+    },
+    "Result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "winner"
+              ]
+            },
+            "seat": {
+              "$ref": "#/definitions/Seat"
+            },
+            "name": {
+              "$ref": "#/definitions/Nickname"
+            }
+          },
+          "required": [
+            "kind",
+            "seat",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "draw"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "State": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gameId": {
+          "$ref": "#/definitions/GameId"
+        },
+        "serverTime": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "phase": {
+          "$ref": "#/definitions/Phase"
+        },
+        "settings": {
+          "$ref": "#/definitions/Settings"
+        },
+        "rules": {
+          "$ref": "#/definitions/Rules"
+        },
+        "host": {
+          "$ref": "#/definitions/Seat"
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Player"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "spectators": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Seat"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "terrain": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Terrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Turn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pausedSeat": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Seat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolutionUntil": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Result"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "gameId",
+        "serverTime",
+        "phase",
+        "settings",
+        "rules",
+        "host",
+        "players",
+        "spectators",
+        "order",
+        "terrain",
+        "turn",
+        "elapsedMs",
+        "pausedSeat",
+        "resolutionUntil",
+        "result"
+      ]
+    },
+    "Empty": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "Create": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Nickname"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Join": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Nickname"
+        },
+        "password": {
+          "$ref": "#/definitions/Password"
+        },
+        "confirmSeat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        }
+      },
+      "required": [
+        "name",
+        "password"
+      ]
+    },
+    "Spectate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "$ref": "#/definitions/Password"
+        }
+      },
+      "required": []
+    },
+    "EditSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "$ref": "#/definitions/MapSize"
+        },
+        "hamsters": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "spectators": {
+          "$ref": "#/definitions/SpectatorMode"
+        },
+        "password": {
+          "$ref": "#/definitions/Password"
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "EditPlayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/Color"
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "Action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z0-9._-]+$"
+            },
+            "turnId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "move"
+              ]
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": [
+            "commandId",
+            "turnId",
+            "kind",
+            "direction",
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z0-9._-]+$"
+            },
+            "turnId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "pistol"
+              ]
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "angle": {
+              "type": "integer",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          "required": [
+            "commandId",
+            "turnId",
+            "kind",
+            "direction",
+            "angle"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z0-9._-]+$"
+            },
+            "turnId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "rocket"
+              ]
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "angle": {
+              "type": "integer",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "power": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "commandId",
+            "turnId",
+            "kind",
+            "direction",
+            "angle",
+            "power"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z0-9._-]+$"
+            },
+            "turnId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "pass"
+              ]
+            }
+          },
+          "required": [
+            "commandId",
+            "turnId",
+            "kind"
+          ]
+        }
+      ]
+    },
+    "Social": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "emote"
+              ]
+            },
+            "emote": {
+              "$ref": "#/definitions/Emote"
+            }
+          },
+          "required": [
+            "kind",
+            "emote"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "chat"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ]
+        }
+      ]
+    },
+    "Adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "adapterToken": {
+          "$ref": "#/definitions/Token"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 35,
+          "maxLength": 35,
+          "pattern": "^rh_[a-f0-9]{32}$"
+        },
+        "redisPassword": {
+          "$ref": "#/definitions/Token"
+        }
+      },
+      "required": [
+        "version",
+        "adapterToken",
+        "username",
+        "redisPassword"
+      ]
+    },
+    "Admission": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "type": "integer",
+              "const": 1
+            },
+            "instanceId": {
+              "$ref": "#/definitions/InstanceId"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "gameId": {
+              "$ref": "#/definitions/GameId"
+            },
+            "token": {
+              "$ref": "#/definitions/Token"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "player"
+              ]
+            },
+            "seat": {
+              "$ref": "#/definitions/Seat"
+            },
+            "name": {
+              "$ref": "#/definitions/Nickname"
+            },
+            "password": {
+              "$ref": "#/definitions/Password"
+            }
+          },
+          "required": [
+            "version",
+            "instanceId",
+            "revision",
+            "gameId",
+            "token",
+            "role",
+            "seat",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "type": "integer",
+              "const": 1
+            },
+            "instanceId": {
+              "$ref": "#/definitions/InstanceId"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "gameId": {
+              "$ref": "#/definitions/GameId"
+            },
+            "token": {
+              "$ref": "#/definitions/Token"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "spectator"
+              ]
+            },
+            "seat": {
+              "type": "null"
+            },
+            "name": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "version",
+            "instanceId",
+            "revision",
+            "gameId",
+            "token",
+            "role",
+            "seat",
+            "name"
+          ]
+        }
+      ]
+    },
+    "Offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gameId": {
+          "$ref": "#/definitions/GameId"
+        },
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "name": {
+          "$ref": "#/definitions/Nickname"
+        },
+        "confirm": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "gameId",
+        "seat",
+        "name",
+        "confirm"
+      ]
+    },
+    "PrivateCode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "$ref": "#/definitions/Password"
+        }
+      },
+      "required": [
+        "password"
+      ]
+    },
+    "Ack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "serverTime": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "serverTime"
+      ]
+    },
+    "ActionAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "serverTime": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "commandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "turnId": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "serverTime",
+        "commandId",
+        "turnId"
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "INVALID_REQUEST",
+                "TOO_LARGE",
+                "RATE_LIMITED",
+                "ADAPTER_REQUIRED",
+                "SESSION_INVALID",
+                "SESSION_AWAY",
+                "FORBIDDEN",
+                "BAD_PASSWORD",
+                "GAME_NOT_FOUND",
+                "GAME_FULL",
+                "NAME_TAKEN",
+                "COLOR_TAKEN",
+                "NOT_READY",
+                "WRONG_PHASE",
+                "NO_VACANCY",
+                "SEAT_TAKEN",
+                "NOT_YOUR_TURN",
+                "STALE_TURN",
+                "COMMAND_CONFLICT",
+                "BLOCKED",
+                "NO_AMMO",
+                "BUSY",
+                "UNAVAILABLE",
+                "INTERNAL"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "error"
+      ]
+    },
+    "Damage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "hamster": {
+          "$ref": "#/definitions/HamsterNumber"
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "splash",
+            "fall",
+            "void",
+            "suddenDeath"
+          ]
+        }
+      },
+      "required": [
+        "seat",
+        "hamster",
+        "amount",
+        "cause"
+      ]
+    },
+    "Fall": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "hamster": {
+          "$ref": "#/definitions/HamsterNumber"
+        },
+        "from": {
+          "$ref": "#/definitions/Point"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "seat",
+        "hamster",
+        "from",
+        "to"
+      ]
+    },
+    "ActionReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "hamster": {
+          "$ref": "#/definitions/HamsterNumber"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "move",
+            "pass",
+            "pistol",
+            "rocket"
+          ]
+        },
+        "from": {
+          "$ref": "#/definitions/Point"
+        },
+        "impact": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changedRows": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 269
+          },
+          "minItems": 0,
+          "maxItems": 270
+        },
+        "falls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Fall"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "damage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Damage"
+          },
+          "minItems": 0,
+          "maxItems": 48
+        }
+      },
+      "required": [
+        "seat",
+        "hamster",
+        "kind",
+        "from",
+        "impact",
+        "changedRows",
+        "falls",
+        "damage"
+      ]
+    },
+    "GameEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "created",
+            "joined",
+            "settingsChanged",
+            "playerChanged",
+            "presenceChanged",
+            "started",
+            "actionResolved",
+            "turnChanged",
+            "paused",
+            "resumed",
+            "finished"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "$ref": "#/definitions/State"
+            },
+            "action": {
+              "$ref": "#/definitions/ActionReport"
+            },
+            "attrition": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Damage"
+              },
+              "minItems": 0,
+              "maxItems": 16
+            }
+          },
+          "required": [
+            "state"
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "type",
+        "data"
+      ]
+    },
+    "FxEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "trajectory"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Point"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "type",
+        "points",
+        "durationMs"
+      ]
+    },
+    "SocialEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "instanceId": {
+          "$ref": "#/definitions/InstanceId"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "social"
+          ]
+        },
+        "seat": {
+          "$ref": "#/definitions/Seat"
+        },
+        "content": {
+          "$ref": "#/definitions/Social"
+        }
+      },
+      "required": [
+        "version",
+        "instanceId",
+        "revision",
+        "type",
+        "seat",
+        "content"
+      ]
+    }
+  }
+}

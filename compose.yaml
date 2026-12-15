@@ -1,0 +1,81 @@
+services:
+  initialize:
+    image: node:24-alpine
+    command: ["node", "/initialize.mjs"]
+    volumes:
+      - ./scripts/initialize.mjs:/initialize.mjs:ro
+      - pg-credentials:/run/postgres
+      - redis-credentials:/run/redis
+
+  postgres:
+    image: postgres:17-alpine
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: hamsters
+      POSTGRES_USER: hamsters
+      POSTGRES_PASSWORD_FILE: /run/postgres/password
+    volumes:
+      - pg-credentials:/run/postgres:ro
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hamsters", "-d", "hamsters"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    command: ["redis-server", "/run/redis/local.conf"]
+    volumes:
+      - redis-credentials:/run/redis:ro
+    ports:
+      - "${RH_BIND:-127.0.0.1}:${RH_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/redis/password) redis-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      secrets: [npm_ca]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PGHOST: postgres
+      PGDATABASE: hamsters
+      PGUSER: hamsters
+      PGPASSWORD_FILE: /run/postgres/password
+      REDIS_HOST: redis
+      REDIS_PASSWORD_FILE: /run/redis/password
+      GAME_SEED: ${GAME_SEED:-}
+    volumes:
+      - pg-credentials:/run/postgres:ro
+      - redis-credentials:/run/redis:ro
+    ports:
+      - "${RH_BIND:-127.0.0.1}:${RH_API_PORT:-3100}:3100"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+
+volumes:
+  pg-credentials:
+  redis-credentials:
+  pg-data:
+
+# Facultatif en réseau avec autorité TLS locale. Aucun certificat n'est copié dans l'image.
+secrets:
+  npm_ca:
+    file: ${RH_NPM_CA:-${CODEX_PROXY_CERT:-./scripts/no-extra-ca.pem}}
