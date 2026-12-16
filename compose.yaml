@@ -59,6 +59,7 @@ services:
       REDIS_HOST: redis
       REDIS_PASSWORD_FILE: /run/redis/password
       GAME_SEED: ${GAME_SEED:-}
+      BURROW_CHANCE: ${BURROW_CHANCE:-}
     volumes:
       - pg-credentials:/run/postgres:ro
       - redis-credentials:/run/redis:ro

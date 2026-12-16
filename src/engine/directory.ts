@@ -29,7 +29,7 @@ export class Directory {
     this.cleanAdapters(this.clock.now())
     requireThat(this.registry.size < 512, 429, 'BUSY', 'Limite d’adaptateurs atteinte.')
     const credentials: Adapter = {
-      version: 1,
+      version: 2,
       adapterToken: token(),
       username: 'rh_' + randomBytes(16).toString('hex'),
       redisPassword: token(),

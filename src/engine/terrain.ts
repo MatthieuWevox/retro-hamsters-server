@@ -5,6 +5,21 @@ import type { Random } from './support.js'
 // le sol. Le rebord horizontal accueille le saut même après un pas dans le terrier.
 const chamber = { roof: 2, height: 11, radius: 4, ledge: 16, spacing: 22 }
 
+// Garder assez de place pour le saut et un premier tir non fatal avec le profil de référence.
+export function supportsBurrows(rules: Rules) {
+  const { rocket, width, height, jumpHeight, jumpDistance, hp } = rules
+  const distance = chamber.height - Math.floor(height / 2)
+  const loss = Math.ceil(rocket.damage * Math.max(0, 1 - distance / rocket.radius))
+  return (
+    width === 7 &&
+    height === 8 &&
+    rocket.crater === chamber.height &&
+    jumpHeight === chamber.ledge &&
+    jumpDistance === chamber.ledge &&
+    loss < hp
+  )
+}
+
 export class Ground {
   private readonly cells: Uint8Array
   private readonly rows: Terrain['rows']

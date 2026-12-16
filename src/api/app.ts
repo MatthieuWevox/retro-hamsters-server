@@ -11,11 +11,11 @@ import type {
   Social,
   Spectate,
 } from '../contract.js'
-import protocol from '../protocol.v1.json' with { type: 'json' }
+import protocol from '../protocol.v2.json' with { type: 'json' }
 import type { Directory } from '../engine/directory.js'
 import { GameError, requireThat } from '../engine/support.js'
 
-const path = '/api/v1/games'
+const path = '/api/v2/games'
 const scope = path + '/:id/'
 const body = (name: keyof typeof protocol.definitions) => ({
   $ref: protocol.$id + '#/definitions/' + name,
@@ -37,7 +37,7 @@ const session = (req: FastifyRequest) => {
 const adapterToken = (req: FastifyRequest) => req.headers['x-adapter-token'] as string | undefined
 type Route<T = unknown> = { Params: { id: string }; Body: T }
 const errorBody = (code: Problem['error']['code'], message: string): Problem => ({
-  version: 1,
+  version: 2,
   error: { code, message },
 })
 
@@ -82,7 +82,7 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
     return reply.code(ok ? 200 : 503).send({ ok })
   })
   app.post(
-    '/api/v1/adapters',
+    '/api/v2/adapters',
     { schema: { body: body('Empty') }, config: limited(60) },
     async (_, reply) => reply.code(201).send(directory.register()),
   )

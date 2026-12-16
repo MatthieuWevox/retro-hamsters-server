@@ -29,17 +29,19 @@ Pour un lancement en arrière-plan avec attente de disponibilité, utiliser `doc
 1. Sur l’hôte, laisser cette pile en fonctionnement. Depuis le [dépôt web](https://github.com/MatthieuWevox/retro-hamsters-web) de la même version, lancer `npm ci` puis `npm start` avec Node.js 24. Ces deux commandes construisent le client et lancent sa passerelle.
 2. Sur l’hôte, ouvrir [http://127.0.0.1:5173](http://127.0.0.1:5173). Sur un autre poste de la salle, utiliser l’IPv4 de l’hôte, par exemple `http://192.168.1.20:5173`. Autoriser TCP 5173 depuis le réseau local de confiance. Les navigateurs n’ont besoin que de ce port. L’API sur 3100 renvoie du JSON.
 3. Créer une partie, relever l’ID et révéler brièvement le code au second joueur. Le second choisit **Rejoindre** et saisit son pseudo, l’ID et le code. Pour un duel court, choisir **Petite** et **1** hamster. Les deux joueurs choisissent **Je suis prêt**, puis le créateur **Lancer la partie**.
-4. Avancer d’un pas vers le centre avec chaque hamster, viser l’adversaire et alterner les tirs. Sur la configuration courte, les deux départs sont à la même hauteur. Vérifier le même résultat et le retour à l’accueil sur les deux postes.
+4. Avancer d’un pas vers le centre avec chaque hamster, viser l’adversaire et alterner les tirs. Si un hamster est enfermé sous terre, ouvrir le plafond au lance-roquettes, puis sauter vers un bord quand ce hamster rejoue. Vérifier le même résultat et le retour à l’accueil sur les deux postes.
 
 Les noms Docker `postgres` et `redis` ne se résolvent qu’à l’intérieur de la pile. Sur une machine distante, `127.0.0.1` désigne cette machine elle-même.
 
 ## Intégrer un adaptateur étudiant
 
-Le [protocole public](https://github.com/MatthieuWevox/retro-hamsters-protocol) fournit OpenAPI, JSON Schema, types, exemples et validateur autonome. Le serveur embarque une copie des modèles compatibles dans [src/protocol.v1.json](src/protocol.v1.json) et [src/contract.ts](src/contract.ts). Aucune génération ni lecture d’un autre répertoire n’a lieu au lancement.
+**La V1 du jeu utilise désormais le protocole 2.0.** Mettre à jour la passerelle, les clients et les adaptateurs ensemble. Les anciennes commandes HTTP et les enveloppes Redis de version 1 sont incompatibles avec le nouvel inventaire. La [migration du catalogue](db/002_arsenal.sql) s’applique automatiquement sur une installation existante et conserve les volumes. Prévoir le redémarrage entre deux manches.
+
+Le [protocole public](https://github.com/MatthieuWevox/retro-hamsters-protocol) fournit OpenAPI, JSON Schema, types, exemples et validateur autonome. Le serveur embarque une copie des modèles compatibles dans [src/protocol.v2.json](src/protocol.v2.json) et [src/contract.ts](src/contract.ts). Aucune génération ni lecture d’un autre répertoire n’a lieu au lancement.
 
 Par défaut, HTTP et Redis écoutent uniquement sur l’adresse locale de l’hôte. Pour des adaptateurs sur d’autres postes, fixer `RH_BIND` à l’adresse de l’interface de la salle avant de démarrer la pile, par exemple `RH_BIND=192.168.1.20 docker compose up --build`. Configurer les adaptateurs, y compris la passerelle située sur le même hôte, avec `API_URL=http://192.168.1.20:3100`, `REDIS_HOST=192.168.1.20` et `REDIS_PORT=6379`. Si le pare-feu le permet, restreindre TCP 3100 et 6379 aux adresses de ces adaptateurs.
 
-Chaque adaptateur s’inscrit par `POST /api/v1/adapters` avec `{}`. Il reçoit des identifiants distincts et des droits de lecture limités aux canaux de ses propres parties. Les lecteurs spectateurs ne sont pas autorisés sur les conversations. Un même adaptateur peut desservir plusieurs personnes et plusieurs parties. Il doit filtrer les sorties individuelles, même quand il mutualise une souscription. Les secrets ne figurent ni dans les événements ni dans les journaux. Ne jamais transmettre de secret Redis à un navigateur.
+Chaque adaptateur s’inscrit par `POST /api/v2/adapters` avec `{}`. Il reçoit des identifiants distincts et des droits de lecture limités aux canaux de ses propres parties. Les lecteurs spectateurs ne sont pas autorisés sur les conversations. Un même adaptateur peut desservir plusieurs personnes et plusieurs parties. Il doit filtrer les sorties individuelles, même quand il mutualise une souscription. Les secrets ne figurent ni dans les événements ni dans les journaux. Ne jamais transmettre de secret Redis à un navigateur.
 
 Le réseau de salle est supposé contrôlé. HTTP, WebSocket et Redis utilisent ici des transports locaux en clair. Limiter l’exposition au LAN, filtrer les ports et utiliser un tunnel chiffré si le contexte l’impose.
 
@@ -51,6 +53,7 @@ Le réseau de salle est supposé contrôlé. HTTP, WebSocket et Redis utilisent 
 | `RH_API_PORT` | `3100` | Port HTTP côté hôte |
 | `RH_REDIS_PORT` | `6379` | Port de lecture côté hôte |
 | `GAME_SEED` | Aléatoire | Graine entière reproductible du terrain et du vent. Les accès restent aléatoires. |
+| `BURROW_CHANCE` | `30` | Pourcentage entier de cartes contenant un hamster sous terre, de 0 à 100. La surcharge ne modifie pas PostgreSQL. |
 | `RH_NPM_CA` | Aucune autorité supplémentaire | Chemin d’un certificat public PEM pour un proxy TLS local pendant la construction. Le secret de construction BuildKit n’entre pas dans l’image. |
 
 En environnement Cloud équipé, Compose prend `CODEX_PROXY_CERT` comme valeur de repli, puis un fichier vide du dépôt. La vérification TLS npm reste activée. En cas de port occupé, choisir d’autres ports avec les variables ci-dessus et les répercuter dans la passerelle.
@@ -81,6 +84,18 @@ Le développement direct avec `npm run dev` ou `npm run build` puis `npm start` 
 
 Les réglages du [cahier des charges](docs/Retro-Hamsters-V1.md) sont conservés. Une partie démarre avec trois hamsters par équipe par défaut, 100 PV chacun, sur la carte moyenne. Les tailles vont de 160 × 90 à 480 × 270. L’ambiance « Le bureau » est indépendante des cellules solides.
 
-Les points ouverts ont été tranchés pour cette V1. La silhouette de collision occupe 7 × 8 cellules. Une demande de mouvement couvre au plus 8 pas, avec une montée de 3 cellules au maximum. Le vent est un indice de −8 à +8. Le pistolet illimité inflige 40 PV. Chaque équipe partage 3 roquettes, puissance 10 à 100, dégâts directs 65, rayon 18 et cratère 11. Les chutes au-delà de 8 cellules retirent 5 PV par tranche complète de 4. La commande `pass` rend la main. Le passage au mode spectateur privé ou un nouveau code privé révoque les anciens observateurs.
+La silhouette de collision occupe 7 × 8 cellules. Une demande de mouvement couvre au plus 8 pas, avec une montée de 3 cellules au maximum. Le vent est un indice de −8 à +8. La marche et le saut conservent le tour. Un saut sur terrain plat couvre 16 cellules et culmine à 16 cellules de hauteur. Les chutes au-delà de 8 cellules retirent 5 PV par tranche complète de 4. La commande `pass` rend la main. Le passage au mode spectateur privé ou un nouveau code privé révoque les anciens observateurs.
+
+| Objet | Réserve d’équipe | Dégâts directs | Effets |
+|---|---|---|---|
+| Lance-roquettes, sélection initiale | ∞ | 65 PV | Dévié par le vent. Rayon de 18 cellules et cratère de rayon 11. |
+| Grenade | ∞ | 55 PV | Deux rebonds au maximum, explosion au contact d’un hamster. Rayon de 15 cellules, sol intact. |
+| Pistolet | 10 | 40 PV | Une balle par tir accepté, même en cas de raté. |
+
+La puissance des deux premiers objets varie de 10 à 100. Sur une carte à terrier, le plafond est fermé au départ. En ouvrant le toit avec la roquette du jeu, le hamster subit aussi les dégâts de proximité. À son prochain tour, un saut directionnel lui permet de sortir et il peut encore tirer. Les animations des sauts et des tirs sont facultatives. Les changements de terrain et les positions définitives sont toujours dans l’instantané.
+
+Pour que cette issue reste possible, le profil de terrier fourni exige une silhouette de 7 × 8, un saut de 16 × 16, un cratère de rayon 11 et des dégâts de proximité inférieurs aux PV initiaux. Si le catalogue personnalisé est incompatible, le contrôle au démarrage échoue. Pour utiliser un autre profil, désactiver les terriers avec `BURROW_CHANCE=0`.
+
+Pour reproduire ce cas en local, exécuter `GAME_SEED=5 docker compose up --build` puis choisir une petite carte et un seul hamster par équipe à deux joueurs. Avec la probabilité par défaut, le premier joueur commence sous terre. La graine `2` place le second dans le terrier et `42` donne un duel en surface.
 
 Le tour dure 60 secondes. Les signaux de présence arrivent toutes les 5 secondes, l’absence est constatée à 15 secondes. Si une échéance de tour coïncide exactement avec une absence, le tour déjà écoulé passe au suivant. Une pause fige les deux chronos. Après 30 minutes actives, les survivants perdent simultanément 5 PV par nouveau tour d’équipe. Une manche sans joueurs est conservée 10 minutes. Un lobby vide est supprimé immédiatement.

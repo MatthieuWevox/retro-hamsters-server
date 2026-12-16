@@ -37,7 +37,8 @@ Le dépôt serveur doit démarrer seul après un clone ou un pull. Aucun autre d
 - Chaque hamster commence à **100 PV** et possède un numéro stable dans son équipe. L’inventaire appartient à l’équipe entière.
 - À chaque tour de l’équipe, sélectionner le hamster vivant suivant le dernier qui a joué, en revenant au premier après le dernier. Le premier tour commence au premier hamster vivant. Ne jamais renuméroter les survivants.
 - Le serveur accorde **60 secondes** à toutes les plateformes. Le joueur contrôle un seul hamster et peut le déplacer. Le tir valide met immédiatement fin aux entrées du joueur. Le serveur termine les effets de l’action, résout les chutes et vérifie la victoire avant d’attribuer le tour suivant. Un tir refusé ne clôt pas le tour.
-- Deux objets de jeu au lancement. Le **pistolet** ignore le vent. Le **lance-roquettes** est influencé par le vent et accepte une puissance demandée par le client dans les limites publiées. Le serveur reste seul responsable du résultat et des changements du terrain.
+- Le déplacement se limite à la marche et au saut vers la gauche ou la droite. Ces deux actions laissent la main au hamster s’il survit.
+- Le **lance-roquettes** est sélectionné par défaut et ses munitions sont illimitées. Le vent dévie les roquettes. Elles seules creusent le terrain. Les **grenades** sont illimitées, rebondissent et ignorent le vent. Le **pistolet** ignore le vent et dispose de **10 balles par équipe** en début de manche. L’adaptateur envoie la puissance demandée pour la roquette et la grenade dans les limites publiées. Le serveur calcule le résultat.
 - Les dégâts de chute dépendent de la hauteur. Le serveur gère les collisions, le vent, les PV, les consommations d’inventaire et les éliminations. Un adaptateur n’a pas à reproduire la simulation.
 - Après **30 minutes** de jeu, au début de chaque nouveau tour d’équipe, retirer des PV simultanément à **tous les hamsters vivants**. Un seul retrait par tour, y compris après reconnexion. Vérifier la victoire avant d’autoriser l’action suivante.
 - Une équipe sans hamster vivant est éliminée. La dernière équipe en vie gagne. Afficher le même résultat à tous les participants et figer les commandes de jeu.
@@ -56,7 +57,7 @@ Distinguer une perte du flux Redis d’une disparition du joueur. Si seul le flu
 
 ## 5. Cartes, interfaces et adaptateurs
 
-**Cartes** — Le serveur génère le terrain pour chaque partie. Quatre tailles doivent être sélectionnables, petite, moyenne, grande et géante. Une seule ambiance en V1. Séparer la géométrie jouable du thème graphique afin de pouvoir enrichir le catalogue. Le serveur doit placer tous les hamsters sur un support valide sans chevauchement ni élimination immédiate.
+**Cartes** — Le serveur génère le terrain pour chaque partie. Quatre tailles doivent être sélectionnables, petite, moyenne, grande et géante. Une seule ambiance en V1. Séparer la géométrie jouable du thème graphique afin de pouvoir enrichir le catalogue. Le serveur doit placer tous les hamsters sur un support valide sans chevauchement ni élimination immédiate. Sur certaines cartes, un hamster commence dans une cavité entièrement fermée. Il doit pouvoir ouvrir le plafond au lance-roquettes puis sauter vers un bord à son prochain tour.
 
 **Client web** — Reprendre l’ambiance de la maquette de référence. Deux hamsters loufoques autour d’un Minitel dans une chambre informatique des années 90. Pixel art 16 bits, logo Retro Hamsters, accents menthe, jaune et violet. Conserver le slogan validé, même si l’illustration antérieure porte une autre accroche. Utiliser des commandes HTML ou graphiques interactives. Aucun bouton factice.
 
@@ -84,28 +85,29 @@ Ces choix complètent les réponses restées ouvertes. Les centraliser dans la c
 | Reprise | Priorité au premier arrivé entre le titulaire qui retrouve sa session et le remplaçant muni du code. Attribution atomique. Si la place est occupée, refuser la deuxième demande. Geler les deux chronos pendant l’attente. Si une animation est en cours après un tir accepté, finir sa résolution avant toute attente. Aucune exclusion automatique après 2 minutes. |
 | Partie active vide | Si tous les joueurs disparaissent en cours de jeu, conserver la manche 10 minutes pour une reprise, puis nettoyer. Dans le lobby vide, nettoyage immédiat comme demandé. |
 | Terrain | Tailles de départ 160 × 90, 240 × 135, 320 × 180 et 480 × 270 cellules. Moyenne par défaut. Thème « Le bureau ». Tester les 16 hamsters sur la plus petite carte. |
+| Terriers | Par défaut, 30 % des cartes contiennent un terrier. Un saut atteint 16 cellules de hauteur et parcourt jusqu’à 16 cellules horizontalement. |
 | Chutes | À titre de réglage initial, 0 PV perdus jusqu’à une hauteur de hamster, puis 5 PV par demi-hauteur supplémentaire complète. Sortie par le bas éliminatoire. |
 | Mort subite | Horloge de jeu active hors pauses. Retrait de 5 PV à tous par tour. Si aucune équipe ne survit à la résolution simultanée, déclarer une égalité. |
-| Inventaire | Premier objet illimité et 3 utilisations du second par équipe. Règles d’équilibrage ludiques paramétrables, publiées dans le contrat. |
+| Inventaire | Lance-roquettes et grenade illimités. Dix balles de pistolet par équipe, sans réapprovisionnement pendant la manche. Règles d’équilibrage ludiques paramétrables, publiées dans le contrat. |
 | Chat et emotes | Options secondaires pour les joueurs seulement, après validation du duel. Aucun impact sur l’état ou le chronomètre. |
 
 ## 7. Contrat minimal à produire
 
-Le dépôt de protocole doit permettre de développer un adaptateur sans lire le code serveur. Publier les formats, unités, bornes, erreurs, exemples valides et séquences de messages. Les chemins ci-dessous sont une convention proposée.
+Le dépôt de protocole doit permettre de développer un adaptateur sans lire le code serveur. Publier les formats, unités, bornes, erreurs, exemples valides et séquences de messages. Les changements de forme de l’inventaire et des actions portent le protocole à la version 2. Les enveloppes utilisent `version: 2` et les chemins HTTP ci-dessous s’appliquent à cette version.
 
 | Opération | Rôle |
 |---|---|
-| `POST /api/v1/games` | Créer avec un pseudo. Retour privé du code, de la place et de la session. |
-| `POST /api/v1/games/{id}/join` | Rejoindre le lobby ou reprendre une place. Indiquer clairement le pseudo et la place effectivement attribués. |
-| `POST /api/v1/games/{id}/spectate` | Vérifier le mode d’accès et créer une session de lecture seule. |
-| `PATCH /api/v1/games/{id}/settings` | Réglages du créateur, y compris le code. |
-| `PATCH /api/v1/games/{id}/me` | Sélection de couleur et confirmation de disponibilité. |
-| `POST /api/v1/games/{id}/start` | Vérifier les droits, l’effectif et les confirmations côté serveur. |
-| `POST /api/v1/games/{id}/actions` | Valider une action pour la session, la place et le tour actifs. |
-| `POST /api/v1/games/{id}/heartbeat` | Confirmer la présence d’une session individuelle. |
-| `POST /api/v1/games/{id}/resume` | Reprendre une session encore légitime et renouveler son accès. |
-| `POST /api/v1/games/{id}/leave` | Quitter et appliquer la règle de lobby ou de manche. |
-| `GET /api/v1/games/{id}/state` | Lire un instantané complet, cohérent et autorisé. |
+| `POST /api/v2/games` | Créer avec un pseudo. Retour privé du code, de la place et de la session. |
+| `POST /api/v2/games/{id}/join` | Rejoindre le lobby ou reprendre une place. Indiquer clairement le pseudo et la place effectivement attribués. |
+| `POST /api/v2/games/{id}/spectate` | Vérifier le mode d’accès et créer une session de lecture seule. |
+| `PATCH /api/v2/games/{id}/settings` | Réglages du créateur, y compris le code. |
+| `PATCH /api/v2/games/{id}/me` | Sélection de couleur et confirmation de disponibilité. |
+| `POST /api/v2/games/{id}/start` | Vérifier les droits, l’effectif et les confirmations côté serveur. |
+| `POST /api/v2/games/{id}/actions` | Valider une action pour la session, la place et le tour actifs. |
+| `POST /api/v2/games/{id}/heartbeat` | Confirmer la présence d’une session individuelle. |
+| `POST /api/v2/games/{id}/resume` | Reprendre une session encore légitime et renouveler son accès. |
+| `POST /api/v2/games/{id}/leave` | Quitter et appliquer la règle de lobby ou de manche. |
+| `GET /api/v2/games/{id}/state` | Lire un instantané complet, cohérent et autorisé. |
 
 ### État et événements
 
@@ -137,6 +139,8 @@ Limiter la diffusion au réseau local du test. Donner à chaque adaptateur autor
 | Lobby | Un mot de passe débutant par zéro fonctionne. Après changement, l’ancien est refusé. Refuser le 5e joueur et tout lancement sans les droits ou sans l’accord de tous. |
 | Transfert | Le prochain joueur devient créateur. Le lobby vide disparaît. |
 | Tours | L’équipe A joue ses hamsters 1, 2, 3, 1. Si le 2 est éliminé, la rotation saute son numéro. Le stock reste commun. |
+| Terrier | Vérifier le départ dans une cavité fermée. Ouvrir le toit avec une roquette puis rejoindre la surface en sautant. Vérifier le même terrain chez le second joueur après reconnexion. |
+| Inventaire | Vérifier les deux stocks illimités et les dix balles par équipe, y compris les ratés, le refus après épuisement et la déduplication des commandes. |
 | Horloges | Avec horloge de test, vérifier expiration à 60 s, pause et reprise, puis retrait collectif à partir de 30 min, sans double retrait. |
 | Reprise | Reproduire le cas Léa et Hugo. Deux remplaçants simultanés ne prennent jamais la même place. L’ancien jeton est rejeté. |
 | Redis coupé | Après une coupure de l’abonnement, récupérer le terrain modifié et le bon tour par HTTP, sans doublon. |

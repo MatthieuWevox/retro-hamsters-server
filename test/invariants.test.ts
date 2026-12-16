@@ -9,6 +9,7 @@ import { rules } from './fixtures.js'
 
 test('validation du catalogue avant ouverture de l’API', () => {
   checkRules(rules)
+  checkRules({ ...rules, burrowChance: 100 })
   for (const override of [
     { maps: [rules.maps[0], ...rules.maps.slice(0, 3)] },
     { maps: rules.maps.map((m) => ({ ...m, width: m.width - 1 })) },
@@ -22,6 +23,10 @@ test('validation du catalogue avant ouverture de l’API', () => {
     { burrowChance: -1 },
     { burrowChance: 101 },
     { burrowChance: 0.5 },
+    { burrowChance: 30, hp: 40 },
+    { burrowChance: 30, jumpHeight: 1 },
+    { burrowChance: 30, rocket: { ...rules.rocket, crater: 1 } },
+    { burrowChance: 30, height: 24 },
     { defaultWeapon: 'pistol' },
     { pistol: { ...rules.pistol, stock: null } },
     { pistol: { ...rules.pistol, stock: 11 } },

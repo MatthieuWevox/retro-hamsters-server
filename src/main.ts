@@ -19,7 +19,7 @@ async function run() {
     connectionTimeoutMillis: 3000,
   })
   pool.on('error', () => console.warn('Connexion au catalogue interrompue.'))
-  const rules = await catalog(pool)
+  const rules = await catalog(pool, env.BURROW_CHANCE)
   const redis = new Redis({
     host: env.REDIS_HOST ?? '127.0.0.1',
     port: Number(env.REDIS_PORT ?? 6379),
@@ -37,7 +37,7 @@ async function run() {
   )
   await app.listen({ host: env.HOST ?? '127.0.0.1', port: Number(env.PORT ?? 3100) })
   const timer = setInterval(() => directory.tick(), 100)
-  console.info('Retro Hamsters · API v1 prête.')
+  console.info('Retro Hamsters · API v2 prête.')
   async function stop() {
     clearInterval(timer)
     await app.close()
