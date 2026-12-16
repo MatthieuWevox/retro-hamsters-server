@@ -7,6 +7,7 @@ import type {
   EditSettings,
   Join,
   Problem,
+  Resume,
   Social,
   Spectate,
 } from '../contract.js'
@@ -130,9 +131,9 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   app.post<Route>(scope + 'heartbeat', schema(), async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.heartbeat(session(req), now)),
   )
-  app.post<Route>(scope + 'resume', schema(), async (req) =>
+  app.post<Route<Resume>>(scope + 'resume', schema('Resume'), async (req) =>
     directory.inRoom(req.params.id, (r, now) =>
-      r.resume(session(req), directory.adapter(adapterToken(req)), now),
+      r.resume(session(req), directory.adapter(adapterToken(req)), now, req.body.resumeId),
     ),
   )
   app.post<Route>(scope + 'leave', schema(), async (req) =>

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type {
   Ack,
   Access,
@@ -31,6 +31,7 @@ interface Session {
   present: boolean
   commands: Map<string, { signature: string; result: ActionAck | GameError }>
   lastSocial?: number
+  renewal?: { proof: string; admission: Admission }
 }
 export type Broadcast = GameEvent | FxEvent | SocialEvent
 export type Observer = (room: Room, event?: Broadcast) => void
@@ -337,17 +338,30 @@ export class Room {
     return this.snapshot(now)
   }
   heartbeat(key: string, now: number) {
-    this.getSession(key).lastSeen = now
+    const session = this.getSession(key)
+    session.lastSeen = now
+    session.renewal = undefined
     return this.ack(now)
   }
-  resume(key: string, adapter: string, now: number) {
+  resume(key: string, adapter: string, now: number, resumeId?: string) {
+    // Réponse HTTP perdue après rotation. Seul le même échange peut la récupérer, sans
+    // prolonger la présence ni réactiver l'ancien jeton. Garder une seule preuve par session.
+    const proof = resumeId && createHash('sha256').update(key).update(resumeId).digest('hex')
+    if (proof && !this.sessions.has(key)) {
+      for (const other of this.sessions.values())
+        if (other.present && other.adapter === adapter && other.renewal?.proof === proof)
+          return other.renewal.admission
+    }
     const session = this.getSession(key, true)
     this.sessions.delete(key)
-    return this.admit(session.seat, adapter, now, 'presenceChanged', session)
+    const admission = this.admit(session.seat, adapter, now, 'presenceChanged', session)
+    if (proof) this.sessions.get(admission.token)!.renewal = { proof, admission }
+    return admission
   }
 
   private depart(key: string, session: Session, now: number, explicit: boolean) {
     session.present = false
+    session.renewal = undefined
     if (explicit || !this.match || session.seat === null) this.sessions.delete(key)
     if (session.seat !== null) {
       if (!this.match) {

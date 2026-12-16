@@ -692,6 +692,16 @@
       "properties": {},
       "required": []
     },
+    "Resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resumeId": {
+          "$ref": "#/definitions/Token"
+        }
+      },
+      "required": []
+    },
     "Create": {
       "type": "object",
       "additionalProperties": false,

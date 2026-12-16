@@ -142,6 +142,7 @@ export interface Models {
   Result: Result
   State: State
   Empty: Empty
+  Resume: Resume
   Create: Create
   Join: Join
   Spectate: Spectate
@@ -284,6 +285,9 @@ export interface State {
   result: Result | null
 }
 export interface Empty {}
+export interface Resume {
+  resumeId?: Token
+}
 export interface Create {
   name: Nickname
 }

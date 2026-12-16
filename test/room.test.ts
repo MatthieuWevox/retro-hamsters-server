@@ -264,3 +264,35 @@ test('la fin exacte des 60 secondes prime sur une absence simultanée', () => {
   assert.equal(next.turn?.remainingMs, 60000)
   assert(!next.players[0].connected)
 })
+
+test('réponse de reprise perdue, preuve liée à la session et désactivée au premier battement', () => {
+  const { play, host, adapter, other, state, call, bus } = fixture()
+  play()
+  const id = 'a'.repeat(43)
+  const renew = (at = adapter, nonce: string | undefined = id) =>
+    call((r, t) => r.resume(host.token, at, t, nonce))
+  const admitted = renew()
+  const count = bus.history.length
+  assert(renew().token === admitted.token)
+  assert.equal(renew().revision, admitted.revision)
+  assert.equal(bus.history.length, count)
+  assert(!JSON.stringify(bus.history).includes(id))
+  assert.throws(() => renew(other), code('SESSION_INVALID'))
+  assert.throws(() => renew(adapter, 'b'.repeat(43)), code('SESSION_INVALID'))
+  assert.throws(() => call((r, t) => r.resume(host.token, adapter, t)), code('SESSION_INVALID'))
+  assert.throws(() => state(host), code('SESSION_INVALID'))
+  call((r, t) => r.heartbeat(admitted.token, t))
+  assert.throws(() => renew(), code('SESSION_INVALID'))
+})
+
+test('une répétition de reprise ne réinitialise pas le délai d’absence', () => {
+  const { play, host, adapter, state, call, advance } = fixture()
+  const guest = play()
+  const renew = () => call((r, t) => r.resume(host.token, adapter, t, 'x'.repeat(43)))
+  renew()
+  advance(14000, guest)
+  renew()
+  advance(1000, guest)
+  assert.equal(state(guest).phase, 'paused')
+  assert.throws(() => renew(), code('SESSION_INVALID'))
+})
