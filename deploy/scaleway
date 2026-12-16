@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Un nom de projet stable conserve les volumes quand on change de répertoire de version.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+config=deploy/.env
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+./deploy/scaleway init jeu.example.org [IPv4 ou CIDR ... | --public]
+./deploy/scaleway up           Valider, compiler en série et démarrer
+./deploy/scaleway check        Vérifier les services depuis Docker
+./deploy/scaleway ps           Afficher la pile
+./deploy/scaleway logs --tail 50 web
+./deploy/scaleway backup > catalogue.sql
+./deploy/scaleway down         Arrêter en gardant les données
+Les autres arguments sont transmis à docker compose.
+HELP
+}
+
+case ${1:-} in
+  ""|-h|--help) usage; exit 0 ;;
+  init)
+    [[ ! -e $config ]] || fail "$config existe déjà. Modifier ce fichier directement."
+    domain=${2:-}
+    [[ $domain == localhost || $domain =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$ ]] ||
+      fail 'Indiquer un nom DNS, sans protocole, port ni chemin.'
+    shift 2
+    if [[ $# == 0 ]]; then
+      read -r address _ <<< "${SSH_CONNECTION:-}"
+      [[ -n $address ]] || fail 'Indiquer une IPv4 de test, un réseau CIDR ou --public.'
+      set -- "$address"
+    fi
+    if [[ $# == 1 && $1 == --public ]]; then
+      set -- 0.0.0.0/0
+    else
+      for address in "$@"; do
+        [[ $address =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}(/([1-9]|[12][0-9]|3[0-2]))?$ ]] ||
+          fail 'Indiquer les IPv4 des testeurs ou choisir explicitement --public.'
+        IFS=. read -ra octets <<< "${address%/*}"
+        for octet in "${octets[@]}"; do
+          (( 10#$octet <= 255 )) || fail 'IPv4 invalide.'
+        done
+      done
+    fi
+    umask 077
+    set -C
+    {
+      printf 'RH_DOMAIN=%s\nRH_ALLOWED_IPS="%s"\n' "$domain" "$*"
+      if [[ $domain == localhost ]]; then echo RH_LISTEN=127.0.0.1; fi
+    } > "$config"
+    echo "Configuration écrite dans $config pour https://$domain"
+    exit 0 ;;
+esac
+
+[[ -f $config ]] || fail 'Exécuter ./deploy/scaleway init avant de démarrer.'
+# Ne jamais exécuter le contenu du fichier de configuration comme un script.
+compose() {
+  docker compose -p retro-hamsters-online --env-file "$config" \
+    -f compose.yaml -f deploy/compose.yaml "$@"
+}
+check() {
+  compose exec -T web node --input-type=module <<'JS'
+for (const url of ['http://api:3100/health/ready', 'http://127.0.0.1:5173/health', 'http://127.0.0.1:5173/']) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+  if (!response.ok) throw Error(url + ' HTTP ' + response.status)
+  console.log('OK', url)
+}
+JS
+  compose exec -T caddy wget -Y off -q -O /dev/null http://127.0.0.1:2019/config/
+  echo "Caddy actif. Vérifier depuis un poste autorisé https://$(compose exec -T caddy printenv RH_DOMAIN)/health"
+}
+
+case $1 in
+  up)
+    [[ $# == 1 ]] || fail 'Utiliser ./deploy/scaleway up sans autre argument.'
+    [[ -f ../retro-hamsters-web/Dockerfile ]] || fail 'Le dossier voisin retro-hamsters-web est requis.'
+    compose config --quiet
+    compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile
+    # Une seule compilation à la fois sur les 2 Gio de la DEV1-S.
+    compose build api
+    compose build web
+    compose up -d --wait --wait-timeout 180 --no-build
+    check ;;
+  check) check ;;
+  backup) compose exec -T postgres pg_dump -U hamsters -d hamsters --no-owner --no-acl ;;
+  *) compose "$@" ;;
+esac

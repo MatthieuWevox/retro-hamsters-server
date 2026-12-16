@@ -1,0 +1,15 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$RH_DOMAIN} {
+	# Connexion directe à la VM. Ignorer les en-têtes d'adresse du client.
+	@outside not remote_ip {$RH_ALLOWED_IPS}
+	respond @outside "Accès réservé aux testeurs." 403
+
+	encode zstd gzip
+	header -Server
+	reverse_proxy web:5173
+}

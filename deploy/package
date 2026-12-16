@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Générer l'archive privée sur le poste de développement, sans clé Git sur la VM.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+web=../retro-hamsters-web
+[[ -f $web/Dockerfile ]] || { echo "Dépôt voisin retro-hamsters-web introuvable." >&2; exit 1; }
+for repo in . "$web"; do
+  [[ -z $(git -C "$repo" status --porcelain) ]] || {
+    echo "Enregistrer les modifications de $repo avant de préparer une version." >&2
+    exit 1
+  }
+done
+umask 077
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+server_rev=$(git rev-parse HEAD)
+web_rev=$(git -C "$web" rev-parse HEAD)
+git archive --prefix=retro-hamsters-server/ "$server_rev" -- \
+  .dockerignore Dockerfile compose.yaml db deploy package.json package-lock.json scripts src \
+  tsconfig.json tsconfig.build.json | tar -xf - -C "$dir"
+git -C "$web" archive --prefix=retro-hamsters-web/ "$web_rev" -- \
+  .dockerignore Dockerfile docs/accueil-reference.png gateway index.html package.json \
+  package-lock.json public shared src tsconfig.json tsconfig.gateway.json vite.config.ts | tar -xf - -C "$dir"
+printf 'retro-hamsters-server %s\nretro-hamsters-web %s\n' "$server_rev" "$web_rev" > "$dir/VERSIONS.txt"
+out="../retro-hamsters-${server_rev:0:8}-${web_rev:0:8}.tar.gz"
+tar -czf "$out" -C "$dir" retro-hamsters-server retro-hamsters-web VERSIONS.txt
+echo "$out"
