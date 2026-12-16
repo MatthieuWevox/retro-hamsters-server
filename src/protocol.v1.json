@@ -232,7 +232,8 @@
             "$ref": "#/definitions/Color"
           },
           "minItems": 7,
-          "maxItems": 7
+          "maxItems": 7,
+          "uniqueItems": true
         },
         "maps": {
           "type": "array",
@@ -273,19 +274,23 @@
         },
         "width": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 9
         },
         "height": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 2,
+          "maximum": 24
         },
         "hp": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 100
         },
         "maxSteps": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 8
         },
         "climb": {
           "type": "integer",
@@ -297,7 +302,8 @@
         },
         "maxWind": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 100
         },
         "pistol": {
           "type": "object",
@@ -330,11 +336,13 @@
             },
             "minPower": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 10,
+              "maximum": 100
             },
             "maxPower": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 10,
+              "maximum": 100
             },
             "radius": {
               "type": "integer",
@@ -697,25 +705,47 @@
       ]
     },
     "Join": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "name": {
-          "$ref": "#/definitions/Nickname"
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/Nickname"
+            },
+            "password": {
+              "$ref": "#/definitions/Password"
+            }
+          },
+          "required": [
+            "name",
+            "password"
+          ]
         },
-        "password": {
-          "$ref": "#/definitions/Password"
-        },
-        "confirmSeat": {
-          "$ref": "#/definitions/Seat"
-        },
-        "instanceId": {
-          "$ref": "#/definitions/InstanceId"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/Nickname"
+            },
+            "password": {
+              "$ref": "#/definitions/Password"
+            },
+            "confirmSeat": {
+              "$ref": "#/definitions/Seat"
+            },
+            "instanceId": {
+              "$ref": "#/definitions/InstanceId"
+            }
+          },
+          "required": [
+            "name",
+            "password",
+            "confirmSeat",
+            "instanceId"
+          ]
         }
-      },
-      "required": [
-        "name",
-        "password"
       ]
     },
     "Spectate": {
@@ -1094,6 +1124,92 @@
         }
       ]
     },
+    "Access": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "type": "integer",
+              "const": 1
+            },
+            "instanceId": {
+              "$ref": "#/definitions/InstanceId"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "gameId": {
+              "$ref": "#/definitions/GameId"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "player"
+              ]
+            },
+            "seat": {
+              "$ref": "#/definitions/Seat"
+            },
+            "name": {
+              "$ref": "#/definitions/Nickname"
+            }
+          },
+          "required": [
+            "version",
+            "instanceId",
+            "revision",
+            "gameId",
+            "role",
+            "seat",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "type": "integer",
+              "const": 1
+            },
+            "instanceId": {
+              "$ref": "#/definitions/InstanceId"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "gameId": {
+              "$ref": "#/definitions/GameId"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "spectator"
+              ]
+            },
+            "seat": {
+              "type": "null"
+            },
+            "name": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "version",
+            "instanceId",
+            "revision",
+            "gameId",
+            "role",
+            "seat",
+            "name"
+          ]
+        }
+      ]
+    },
     "Offer": {
       "type": "object",
       "additionalProperties": false,
@@ -1447,6 +1563,14 @@
               "type": "array",
               "items": {
                 "$ref": "#/definitions/Damage"
+              },
+              "minItems": 0,
+              "maxItems": 32
+            },
+            "falls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Fall"
               },
               "minItems": 0,
               "maxItems": 16

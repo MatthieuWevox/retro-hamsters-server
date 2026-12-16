@@ -37,6 +37,7 @@ export class Ground {
   }
 
   fill(profile: number[]) {
+    this.cells.fill(0)
     for (let x = 0; x < this.width; x++) {
       for (let y = profile[x]; y < this.height; y++) this.cells[y * this.width + x] = 1
     }

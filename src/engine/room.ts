@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type {
   Ack,
+  Access,
+  ActionReport,
   Action,
   ActionAck,
   Admission,
@@ -18,8 +20,8 @@ import type {
   State,
 } from '../contract.js'
 import { Match, type Change } from './match.js'
-import { digits, nickname, type Random, requireThat, token } from './support.js'
-import type { ActionReport } from '../contract.js'
+import { digits, GameError, nickname, type Random, requireThat, token } from './support.js'
+import type { Rights } from './directory.js'
 import type { Effects } from './simulation.js'
 
 interface Session {
@@ -27,7 +29,7 @@ interface Session {
   adapter: string
   lastSeen: number
   present: boolean
-  commands: Map<string, { signature: string; ack: ActionAck }>
+  commands: Map<string, { signature: string; result: ActionAck | GameError }>
   lastSocial?: number
 }
 export type Broadcast = GameEvent | FxEvent | SocialEvent
@@ -88,13 +90,18 @@ export class Room {
     this.notify(this, {
       ...this.envelope(),
       type: change.type,
-      data: { state: this.snapshot(now), action, attrition: change.attrition },
+      data: { state: this.snapshot(now), action, attrition: change.attrition, falls: change.falls },
     })
     return this.ack(now)
   }
 
   get adapters() {
-    return new Set([...this.sessions.values()].filter((s) => s.present).map((s) => s.adapter))
+    const rights: Rights = new Map()
+    for (const s of this.sessions.values()) {
+      if (s.present && rights.get(s.adapter) !== 'player')
+        rights.set(s.adapter, s.seat === null ? 'spectator' : 'player')
+    }
+    return rights
   }
   get deleted() {
     return this.players.length === 0
@@ -131,6 +138,7 @@ export class Room {
       lastSeen: now,
       present: true,
       commands: previous?.commands ?? new Map(),
+      lastSocial: previous?.lastSocial,
     }
     this.sessions.set(key, session)
     const player = seat === null ? null : this.player(session)
@@ -183,17 +191,12 @@ export class Room {
     this.checkPassword(input.password)
     nickname(input.name)
     if (!this.match) {
-      requireThat(
-        input.confirmSeat === undefined && !input.instanceId,
-        409,
-        'SEAT_TAKEN',
-        'Cette place n’est plus disponible.',
-      )
+      requireThat(!('confirmSeat' in input), 409, 'SEAT_TAKEN', 'Cette place n’est plus disponible.')
       return this.addPlayer(input.name, adapter, now)
     }
     requireThat(this.match.phase !== 'finished', 409, 'WRONG_PHASE', 'La partie est terminée.')
     const vacant = this.players.filter((p) => !p.connected && p.hamsters.some((h) => h.hp))
-    if (input.confirmSeat === undefined) {
+    if (!('confirmSeat' in input)) {
       const offer = vacant.find((p) => p.seat === this.match!.turn.seat) ?? vacant[0]
       requireThat(offer, 409, 'NO_VACANCY', 'Partie en cours, aucune place à reprendre.')
       return {
@@ -217,7 +220,12 @@ export class Room {
   }
   spectate(password: string | undefined, adapter: string, now: number) {
     if (this.settings.spectators === 'private') this.checkPassword(password)
-    requireThat(this.sessions.size < 132, 429, 'BUSY', 'Trop de spectateurs.')
+    requireThat(
+      [...this.sessions.values()].filter((s) => s.seat === null).length < 128,
+      429,
+      'BUSY',
+      'Trop de spectateurs.',
+    )
     return this.admit(null, adapter, now, 'presenceChanged')
   }
   code(key: string) {
@@ -227,8 +235,15 @@ export class Room {
   configure(key: string, input: EditSettings, now: number) {
     this.creator(key)
     const { password, ...options } = input
-    if (password !== undefined) this.password = password
     const edited = { ...this.settings, ...options }
+    // Les lecteurs n'ayant pas fourni le nouveau code doivent se représenter.
+    if (
+      edited.spectators === 'private' &&
+      (this.settings.spectators === 'public' || (password !== undefined && password !== this.password))
+    ) {
+      for (const [key, session] of this.sessions) if (session.seat === null) this.sessions.delete(key)
+    }
+    if (password !== undefined) this.password = password
     if (edited.map !== this.settings.map || edited.hamsters !== this.settings.hamsters) {
       for (const p of this.players) p.ready = false
     }
@@ -271,14 +286,21 @@ export class Room {
         'COMMAND_CONFLICT',
         'Identifiant de commande déjà utilisé.',
       )
-      return cached.ack
+      if (cached.result instanceof GameError) throw cached.result
+      return cached.result
     }
-    requireThat(this.match, 409, 'WRONG_PHASE', 'La partie n’a pas commencé.')
-    const { report, effects } = this.match.act(player, action, now)
-    const result = this.change(now, { type: 'actionResolved' }, report, effects)
-    const ack = { ...result, commandId: action.commandId, turnId: action.turnId }
-    session.commands.set(action.commandId, { signature, ack })
-    return ack
+    try {
+      requireThat(this.match, 409, 'WRONG_PHASE', 'La partie n’a pas commencé.')
+      const { report, effects } = this.match.act(player, action, now)
+      const result = this.change(now, { type: 'actionResolved' }, report, effects)
+      const ack = { ...result, commandId: action.commandId, turnId: action.turnId }
+      session.commands.set(action.commandId, { signature, result: ack })
+      return ack
+    } catch (error) {
+      if (error instanceof GameError)
+        session.commands.set(action.commandId, { signature, result: error })
+      throw error
+    }
   }
   social(key: string, content: Social, now: number) {
     const session = this.getSession(key)
@@ -300,6 +322,13 @@ export class Room {
     session.lastSocial = now
     this.notify(this, { ...this.envelope(), type: 'social', seat, content })
     return this.ack(now)
+  }
+  access(key: string, adapter: string): Access {
+    const session = this.getSession(key)
+    requireThat(session.adapter === adapter, 403, 'FORBIDDEN', 'Adaptateur différent.')
+    const base = { ...this.envelope(), gameId: this.gameId }
+    if (session.seat === null) return { ...base, role: 'spectator', name: null, seat: null }
+    return { ...base, role: 'player', seat: session.seat, name: this.player(session).name }
   }
   read(key: string, now: number, adapter?: string) {
     const session = this.getSession(key)
@@ -349,7 +378,8 @@ export class Room {
       let missing: [string, Session] | undefined
       for (const pair of this.sessions) {
         const deadline = pair[1].lastSeen + this.rules.absenceMs
-        if (pair[1].present && deadline <= due) {
+        // À égalité, un tour entièrement écoulé doit passer au suivant, jamais rester figé à 0.
+        if (pair[1].present && deadline < due) {
           due = deadline
           missing = pair
         }

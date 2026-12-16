@@ -138,6 +138,9 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   app.post<Route>(scope + 'leave', schema(), async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.leave(session(req), now)),
   )
+  app.get<Route>(scope + 'access', { schema: { params } }, async (req) =>
+    directory.inRoom(req.params.id, (r) => r.access(session(req), directory.adapter(adapterToken(req)))),
+  )
   app.get<Route>(scope + 'state', { schema: { params } }, async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.read(session(req), now, adapterToken(req))),
   )

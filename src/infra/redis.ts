@@ -1,15 +1,15 @@
 import { Redis } from 'ioredis'
 import type { Adapter } from '../contract.js'
-import type { Channels } from '../engine/directory.js'
+import type { Channels, Rights } from '../engine/directory.js'
 import type { Broadcast } from '../engine/room.js'
 
-const topics = ['events', 'fx', 'social']
+const common = ['events', 'fx']
 const prefix = (id: string) => 'rh:game:' + id + ':'
 
 // Une seule connexion de commande préserve l'ordre ACL → PUBLISH. Pas de rejeu hors ligne.
 // Si Redis redémarre, reconstruire uniquement les droits encore légitimes.
 export class RedisBus implements Channels {
-  private users = new Map<string, { adapter: Adapter; instances: string[] }>()
+  private users = new Map<string, { adapter: Adapter; instances: Rights }>()
   private healthy = false
   private failures = 0
   private retry?: NodeJS.Timeout
@@ -45,8 +45,11 @@ export class RedisBus implements Channels {
         if (this.redis.status === 'ready') void this.restore()
       }, 1000).unref()
   }
-  private reload(adapter: Adapter, instances: string[]) {
-    const permissions = instances.flatMap((id) => topics.map((topic) => '&' + prefix(id) + topic))
+  private reload(adapter: Adapter, instances: Rights) {
+    const permissions = [...instances].flatMap(([id, role]) => {
+      const topics = role === 'player' ? [...common, 'social'] : common
+      return topics.map((topic) => '&' + prefix(id) + topic)
+    })
     return this.redis.acl(
       'SETUSER',
       adapter.username,
@@ -61,8 +64,8 @@ export class RedisBus implements Channels {
       ...permissions,
     )
   }
-  grant(adapter: Adapter, instances: Set<string>) {
-    const games = [...instances]
+  grant(adapter: Adapter, instances: Rights) {
+    const games = new Map(instances)
     this.users.set(adapter.username, { adapter, instances: games })
     void this.reload(adapter, games).catch(() => this.failed())
   }
@@ -71,7 +74,7 @@ export class RedisBus implements Channels {
     void this.redis.acl('DELUSER', adapter.username).catch(() => this.failed())
   }
   publish(event: Broadcast) {
-    if (this.redis.status !== 'ready') return
+    if (!this.ready) return
     const topic = event.type === 'trajectory' ? 'fx' : event.type === 'social' ? 'social' : 'events'
     void this.redis
       .publish(prefix(event.instanceId) + topic, JSON.stringify(event))

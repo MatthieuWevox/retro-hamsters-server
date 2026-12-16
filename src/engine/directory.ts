@@ -3,18 +3,20 @@ import type { Adapter, Rules } from '../contract.js'
 import { type Broadcast, Room } from './room.js'
 import { type Clock, digits, Random, requireThat, token } from './support.js'
 
+// L'autorisation de chaque instance est calculée sur l'ensemble des sessions de cet adaptateur.
+export type Rights = Map<string, 'player' | 'spectator'>
 export interface Channels {
-  grant(adapter: Adapter, instances: Set<string>): void
+  grant(adapter: Adapter, instances: Rights): void
   revoke(adapter: Adapter): void
   publish(event: Broadcast): void
 }
-type Registration = { credentials: Adapter; instances: Set<string>; idleSince: number }
+type Registration = { credentials: Adapter; instances: Rights; idleSince: number }
 const adapterIdleMs = 15 * 60 * 1000
 
 export class Directory {
   private rooms = new Map<string, Room>()
   private registry = new Map<string, Registration>()
-  private readers = new Map<string, Set<string>>()
+  private readers = new Map<string, Rights>()
 
   constructor(
     private rules: Rules,
@@ -32,7 +34,7 @@ export class Directory {
       username: 'rh_' + randomBytes(16).toString('hex'),
       redisPassword: token(),
     }
-    const reg: Registration = { credentials, instances: new Set(), idleSince: this.clock.now() }
+    const reg: Registration = { credentials, instances: new Map(), idleSince: this.clock.now() }
     this.registry.set(credentials.adapterToken, reg)
     this.bus.grant(credentials, reg.instances)
     return credentials
@@ -44,12 +46,12 @@ export class Directory {
 
   private notify = (room: Room, event?: Broadcast) => {
     const id = room.instanceId
-    const previous = this.readers.get(id) ?? new Set<string>()
+    const previous = this.readers.get(id) ?? new Map()
     const next = room.adapters
-    for (const key of new Set([...previous, ...next])) {
-      if (previous.has(key) === next.has(key)) continue
+    for (const key of new Set([...previous.keys(), ...next.keys()])) {
+      if (previous.get(key) === next.get(key)) continue
       const reg = this.registry.get(key)!
-      if (next.has(key)) reg.instances.add(id)
+      if (next.has(key)) reg.instances.set(id, next.get(key)!)
       else reg.instances.delete(id)
       if (!reg.instances.size) reg.idleSince = this.clock.now()
       this.bus.grant(reg.credentials, reg.instances)

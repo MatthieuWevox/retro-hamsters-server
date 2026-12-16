@@ -1,50 +1,6 @@
 // Généré à partir de protocol.v1.json. Modifier la source du contrat, puis régénérer.
+export type RetroHamstersV1 = GameEvent | FxEvent | SocialEvent | State
 
-export type RetroHamstersV1 =
-  | GameId
-  | InstanceId
-  | Password
-  | Token
-  | Nickname
-  | Seat
-  | HamsterNumber
-  | Color
-  | MapSize
-  | SpectatorMode
-  | Phase
-  | Emote
-  | Point
-  | Segment
-  | Terrain
-  | Settings
-  | MapProfile
-  | Rules
-  | Hamster
-  | Player
-  | Turn
-  | Result
-  | State
-  | Empty
-  | Create
-  | Join
-  | Spectate
-  | EditSettings
-  | EditPlayer
-  | Action
-  | Social
-  | Adapter
-  | Admission
-  | Offer
-  | PrivateCode
-  | Ack
-  | ActionAck
-  | Problem
-  | Damage
-  | Fall
-  | ActionReport
-  | GameEvent
-  | FxEvent
-  | SocialEvent
 export type GameId = string
 export type InstanceId = string
 export type Password = string
@@ -70,6 +26,17 @@ export type Result =
     }
   | {
       kind: 'draw'
+    }
+export type Join =
+  | {
+      name: Nickname
+      password: Password
+    }
+  | {
+      name: Nickname
+      password: Password
+      confirmSeat: Seat
+      instanceId: InstanceId
     }
 export type Action =
   | {
@@ -130,7 +97,73 @@ export type Admission =
       seat: null
       name: null
     }
+export type Access =
+  | {
+      version: 1
+      instanceId: InstanceId
+      revision: number
+      gameId: GameId
+      role: 'player'
+      seat: Seat
+      name: Nickname
+    }
+  | {
+      version: 1
+      instanceId: InstanceId
+      revision: number
+      gameId: GameId
+      role: 'spectator'
+      seat: null
+      name: null
+    }
 
+export interface Models {
+  GameId: GameId
+  InstanceId: InstanceId
+  Password: Password
+  Token: Token
+  Nickname: Nickname
+  Seat: Seat
+  HamsterNumber: HamsterNumber
+  Color: Color
+  MapSize: MapSize
+  SpectatorMode: SpectatorMode
+  Phase: Phase
+  Emote: Emote
+  Point: Point
+  Segment: Segment
+  Terrain: Terrain
+  Settings: Settings
+  MapProfile: MapProfile
+  Rules: Rules
+  Hamster: Hamster
+  Player: Player
+  Turn: Turn
+  Result: Result
+  State: State
+  Empty: Empty
+  Create: Create
+  Join: Join
+  Spectate: Spectate
+  EditSettings: EditSettings
+  EditPlayer: EditPlayer
+  Action: Action
+  Social: Social
+  Adapter: Adapter
+  Admission: Admission
+  Access: Access
+  Offer: Offer
+  PrivateCode: PrivateCode
+  Ack: Ack
+  ActionAck: ActionAck
+  Problem: Problem
+  Damage: Damage
+  Fall: Fall
+  ActionReport: ActionReport
+  GameEvent: GameEvent
+  FxEvent: FxEvent
+  SocialEvent: SocialEvent
+}
 export interface Point {
   x: number
   y: number
@@ -253,12 +286,6 @@ export interface State {
 export interface Empty {}
 export interface Create {
   name: Nickname
-}
-export interface Join {
-  name: Nickname
-  password: Password
-  confirmSeat?: Seat
-  instanceId?: InstanceId
 }
 export interface Spectate {
   password?: Password
@@ -391,9 +418,14 @@ export interface GameEvent {
     action?: ActionReport
     /**
      * @minItems 0
-     * @maxItems 16
+     * @maxItems 32
      */
     attrition?: Damage[]
+    /**
+     * @minItems 0
+     * @maxItems 16
+     */
+    falls?: Fall[]
   }
 }
 export interface FxEvent {

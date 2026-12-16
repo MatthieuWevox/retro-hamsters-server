@@ -12,6 +12,7 @@ import type {
 import { feet, type Ground } from './terrain.js'
 import { requireThat } from './support.js'
 
+type Changes = Pick<ActionReport, 'falls' | 'damage'>
 type Piece = { seat: number; unit: Hamster }
 type Shot = Extract<Action, { angle: number }>
 export type Effects = Pick<FxEvent, 'points' | 'durationMs'>
@@ -57,7 +58,7 @@ export class Simulation {
     )
   }
 
-  private settle(piece: Piece, report: ActionReport) {
+  private settle(piece: Piece, report: Changes) {
     const { unit } = piece
     const from = feet(unit)
     while (unit.y < this.ground.height - 1 && this.free(unit, unit.x, unit.y + 1)) unit.y++
@@ -119,6 +120,8 @@ export class Simulation {
       }
       const cell = { x: Math.round(x), y: Math.round(y) }
       if (cell.x < 0 || cell.x >= this.ground.width || cell.y < 0 || cell.y >= this.ground.height) break
+      // Conserver un pas de temps régulier même si le centre reste dans la même cellule.
+      if (i % 4 === 0) points.push(cell)
       if (cell.x === previous.x && cell.y === previous.y) continue
       previous = cell
       const inside = (h: Hamster) =>
@@ -129,9 +132,8 @@ export class Simulation {
         impact = cell
         break
       }
-      if (i % 4 === 0) points.push(cell)
     }
-    points.push(previous)
+    if (points.length === 1 || points.at(-1) !== previous) points.push(previous)
     const durationMs = rocket ? Math.min(1400, 450 + points.length * 7) : 220
     return { impact, target, fx: { points, durationMs } }
   }
@@ -166,6 +168,13 @@ export class Simulation {
     return fx
   }
 
+  settleAll(report: Changes) {
+    // Si un support disparaît, résoudre du bas vers le haut, y compris les piles.
+    for (const other of this.pieces.sort((a, b) => b.unit.y - a.unit.y)) {
+      if (other.unit.hp > 0) this.settle(other, report)
+    }
+  }
+
   apply(action: Action, team: Player, turn: Turn) {
     const piece = this.pieces.find((p) => p.seat === team.seat && p.unit.number === turn.hamster)!
     const report: ActionReport = {
@@ -181,10 +190,7 @@ export class Simulation {
     let effects: Effects | undefined
     if (action.kind === 'move') this.move(piece, action, report)
     else if (action.kind !== 'pass') effects = this.fire(piece, action, team, turn.wind, report)
-    // Si un support disparaît, résoudre du bas vers le haut, y compris les piles.
-    for (const other of this.pieces.sort((a, b) => b.unit.y - a.unit.y)) {
-      if (other.unit.hp > 0) this.settle(other, report)
-    }
+    this.settleAll(report)
     return { report, effects, endsTurn: action.kind !== 'move' || piece.unit.hp === 0 }
   }
 }

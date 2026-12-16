@@ -1,6 +1,7 @@
 import type {
   Action,
   Damage,
+  Fall,
   GameEvent,
   Phase,
   Player,
@@ -16,6 +17,7 @@ import { requireThat, type Random } from './support.js'
 export interface Change {
   type: GameEvent['type']
   attrition?: Damage[]
+  falls?: Fall[]
 }
 
 // La manche n'a pas connaissance des sessions ou du réseau. Les transitions reçoivent leur instant.
@@ -99,11 +101,17 @@ export class Match {
   next(now: number): Change {
     this.resolutionUntil = null
     if (this.complete(now)) return { type: 'finished' }
-    const attrition: Damage[] = []
+    const losses: Pick<Change, 'attrition' | 'falls'> = {}
     if (this.elapsed(now) >= this.rules.suddenDeathMs) {
+      const attrition: Damage[] = []
+      const falls: Fall[] = []
       for (const piece of living(this.players))
         hurt(piece, this.rules.suddenDeathDamage, 'suddenDeath', attrition)
-      if (this.complete(now)) return { type: 'finished', attrition }
+      // Un hamster éliminé peut avoir servi de support à un autre.
+      new Simulation(this.ground, this.players, this.rules).settleAll({ damage: attrition, falls })
+      losses.attrition = attrition
+      if (falls.length) losses.falls = falls
+      if (this.complete(now)) return { type: 'finished', ...losses }
     }
     const start = this.players.findIndex((p) => p.seat === this.turn?.seat)
     let index = start
@@ -127,7 +135,7 @@ export class Match {
     const waiting = !player.connected && this.disconnect(player.seat, now)
     return {
       type: waiting ? 'paused' : 'turnChanged',
-      attrition: attrition.length ? attrition : undefined,
+      ...losses,
     }
   }
 
