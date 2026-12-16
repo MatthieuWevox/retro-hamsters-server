@@ -57,6 +57,8 @@ Les périodes de 30 minutes et de 10 minutes ont été avancées avec l’horlog
 
 Les **4 tests d’intégration** de [live.integration.ts](../test/live.integration.ts) sont passés sur cette pile. Le script interroge PostgreSQL via Compose, lit les données exposées par l’API, utilise des identifiants Redis de rôles différents et valide les échanges par schéma. Les abonnements non autorisés, la perte du dernier événement et la révocation des accès ont été exercés. Deux demandes concurrentes de confirmation de remplacement n’ont obtenu qu’une seule place.
 
+Un nouvel essai depuis l’archive décompressée a révélé une course dans le test de tir. La trajectoire arrivait parfois avant l’état correspondant, et le test lisait encore le déplacement précédent. Le contrôle attend désormais les deux messages de la révision annoncée par l’API et utilise l’échéance de résolution fournie. Il a réussi 12 fois de suite sur les services réels. Les quatre intégrations sont ensuite repassées ensemble.
+
 Le dépôt du protocole a exécuté `npm run generate` sans écart Git, `npm test` (6 tests), `npm run validate` (42 objets fictifs) et `npm run test:live` sur ce serveur. Les 15 opérations HTTP, leurs limites et 13 messages sur les trois canaux ont été contrôlés. Les types des trois clones et les deux copies du schéma JSON ont été comparés octet pour octet.
 
 ### Vérification manuelle sur deux postes

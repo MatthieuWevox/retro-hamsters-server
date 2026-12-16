@@ -194,10 +194,20 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
   assert.deepEqual(m1, m2)
   assert.equal((await state(guest)).revision, old.revision + 1)
   const body = { kind: 'rocket', direction: 'right', power: 55, angle: -35, commandId: 'r1', turnId: 1 }
-  await send('ActionAck', 200, route(host, 'actions'), { session: host, body })
-  await until(() => logical.at(-1)?.type === 'actionResolved' && !!fx.length)
-  assert.equal(logical.at(-1)!.data.action!.kind, 'rocket')
-  assert(logical.at(-1)!.data.action!.changedRows.length > 0)
+  const shot = await send('ActionAck', 200, route(host, 'actions'), { session: host, body })
+  // La trajectoire peut arriver avant l’état du tir, alors que le dernier état est encore
+  // celui du déplacement. Seule la révision de l’accusé identifie les deux messages attendus.
+  await until(
+    () =>
+      logical.some((event) => event.revision === shot.revision) &&
+      fx.some((event) => event.revision === shot.revision),
+  )
+  client.disconnect()
+  const last = logical.at(-1)!
+  assert.equal(last.revision, shot.revision)
+  assert.equal(last.type, 'actionResolved')
+  assert.equal(last.data.action?.kind, 'rocket')
+  assert(last.data.action.changedRows.length > 0)
   assert.equal(social.length, 2)
   for (const s of social) check('SocialEvent', s)
   assert.equal(fx.length, 1)
@@ -208,9 +218,9 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
     assert.equal(event.data.state.revision, event.revision)
   }
   assert(!leaked)
-  const last = logical.at(-1)!
-  client.disconnect()
-  await delay(2150)
+  const { resolutionUntil, serverTime } = last.data.state
+  assert(resolutionUntil && resolutionUntil > serverTime)
+  await delay(resolutionUntil - serverTime + 50)
   const heartbeat = await send('Ack', 200, route(host, 'heartbeat'), { session: host })
   assert.equal(heartbeat.revision, last.revision + 1)
   const fresh = await reader(t, a)
