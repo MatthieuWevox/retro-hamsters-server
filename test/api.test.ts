@@ -84,3 +84,22 @@ test('fréquence limitée, même format d’erreur pour les requêtes refusées'
     if (i === 60) assert.equal(result.json().error.code, 'RATE_LIMITED')
   }
 })
+
+test('un quota commun épuisé laisse fonctionner présence, contrôle des droits et sondes', async (t) => {
+  const { directory, host, adapter } = fixture()
+  const app = await api(directory, async () => true)
+  t.after(() => app.close())
+  const path = '/api/v1/games/' + host.gameId
+  const headers = { authorization: 'Bearer ' + host.token, 'x-adapter-token': adapter }
+  const read = (suffix: string) => app.inject({ url: path + suffix, headers })
+  for (let i = 0; i < 2400; i++) assert.equal((await read('/code')).statusCode, 200)
+  assert.equal((await read('/state')).statusCode, 429)
+  const check = await read('/access')
+  assert.equal(check.statusCode, 200)
+  assert.equal(Number(check.headers['x-ratelimit-limit']), 12000)
+  const pulse = await app.inject({ method: 'POST', url: path + '/heartbeat', headers, payload: {} })
+  assert.equal(pulse.statusCode, 200)
+  assert.equal(Number(pulse.headers['x-ratelimit-remaining']), 2399)
+  for (const name of ['ready', 'live'])
+    assert.equal((await app.inject('/health/' + name)).statusCode, 200)
+})

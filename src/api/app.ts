@@ -73,12 +73,14 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   app.setNotFoundHandler((_, reply) =>
     reply.code(404).send(errorBody('INVALID_REQUEST', 'Route inconnue.')),
   )
-  app.get('/health/live', async () => ({ ok: true }))
-  app.get('/health/ready', async (_, reply) => {
+  // Plusieurs machines partagent l'IP de leur passerelle. Distinguer les compteurs
+  // des sondes, des contrôles d'accès, de la présence et des commandes de jeu.
+  const limited = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } })
+  app.get('/health/live', { config: limited(120) }, async () => ({ ok: true }))
+  app.get('/health/ready', { config: limited(120) }, async (_, reply) => {
     const ok = await health().catch(() => false)
     return reply.code(ok ? 200 : 503).send({ ok })
   })
-  const limited = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } })
   app.post(
     '/api/v1/adapters',
     { schema: { body: body('Empty') }, config: limited(60) },
@@ -128,7 +130,7 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   app.post<Route<Social>>(scope + 'social', schema('Social'), async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.social(session(req), req.body, now)),
   )
-  app.post<Route>(scope + 'heartbeat', schema(), async (req) =>
+  app.post<Route>(scope + 'heartbeat', { ...schema(), config: limited(2400) }, async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.heartbeat(session(req), now)),
   )
   app.post<Route<Resume>>(scope + 'resume', schema('Resume'), async (req) =>
@@ -139,7 +141,7 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   app.post<Route>(scope + 'leave', schema(), async (req) =>
     directory.inRoom(req.params.id, (r, now) => r.leave(session(req), now)),
   )
-  app.get<Route>(scope + 'access', { schema: { params } }, async (req) =>
+  app.get<Route>(scope + 'access', { schema: { params }, config: limited(12000) }, async (req) =>
     directory.inRoom(req.params.id, (r) => r.access(session(req), directory.adapter(adapterToken(req)))),
   )
   app.get<Route>(scope + 'state', { schema: { params } }, async (req) =>
