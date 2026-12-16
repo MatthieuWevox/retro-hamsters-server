@@ -14,7 +14,7 @@ function teams(count = 2): Player[] {
     connected: true,
     ready: true,
     color: rules.palette[i],
-    inventory: { pistol: null, rocket: 3 },
+    inventory: { pistol: 10, rocket: null, grenade: null },
     hamsters: [],
   }))
 }
@@ -102,27 +102,42 @@ test('rotation 1, 2, 3, 1, saut du numéro 2, puis le dernier numéro subsiste',
   players[0].hamsters[0].hp = 0
   assert.deepEqual([cycle(), cycle()], [3, 3])
 })
-test('inventaire partagé, refus sans mutation quand le stock est épuisé', () => {
+test('dix balles partagées entre trois hamsters, roquettes et grenades encore illimitées après épuisement', () => {
   const players = teams()
   const match = new Match(players, rules, settings, new Random(17), 0)
-  const shoot = () =>
-    match.act(
-      players[0],
-      { ...ids, turnId: match.turn.id, kind: 'rocket', angle: 90, direction: 'left', power: 100 },
-      match.due - 60000,
-    )
-  for (let i = 0; i < 3; i++) {
-    assert.equal(match.turn.hamster, i + 1)
-    shoot()
-    assert.equal(players[0].inventory.rocket, 2 - i)
+  // Tous les tirs sortent du plateau. Les ratés consomment aussi une balle.
+  const shoot = (kind: 'pistol' | 'rocket' | 'grenade') => {
+    const aim = {
+      turnId: match.turn.id,
+      commandId: kind + match.turn.id,
+      angle: 90,
+      direction: 'left',
+    } as const
+    const action: Action = kind === 'pistol' ? { ...aim, kind } : { ...aim, kind, power: 100 }
+    const result = match.act(players[0], action, match.due - rules.turnMs)
+    assert.equal(result.report.impact, null)
+    assert.equal(result.endsTurn, true)
     match.next(match.due)
     match.next(match.due)
   }
-  assert.equal(players[1].inventory.rocket, 3)
-  const before = structuredClone(match.turn)
-  assert.throws(shoot, code('NO_AMMO'))
-  assert.deepEqual(match.turn, before)
-  assert.equal(match.phase, 'playing')
+  for (let i = 0; i < 10; i++) {
+    assert.equal(match.turn.hamster, 1 + (i % 3))
+    shoot('pistol')
+    assert.equal(players[0].inventory.pistol, 9 - i)
+  }
+  const snapshot = () => ({
+    ...match.state(match.due - rules.turnMs),
+    players: structuredClone(players),
+  })
+  const before = snapshot()
+  assert.throws(() => shoot('pistol'), code('NO_AMMO'))
+  assert.deepEqual(snapshot(), before)
+  for (let i = 0; i < 5; i++) {
+    shoot('rocket')
+    shoot('grenade')
+  }
+  assert.deepEqual(players[0].inventory, { pistol: 0, rocket: null, grenade: null })
+  assert.deepEqual(players[1].inventory, { pistol: 10, rocket: null, grenade: null })
 })
 test('le vent dévie seulement la roquette. Les dégâts et la trajectoire sont calculés par le serveur', () => {
   const shot: Action = { ...ids, kind: 'pistol', angle: 0, direction: 'right' }
@@ -130,7 +145,7 @@ test('le vent dévie seulement la roquette. Les dégâts et la trajectoire sont 
   const result = act(shot, 8)
   assert.deepEqual(result, flat().act(shot, -8))
   assert.equal(players[1].hamsters[0].hp, 60)
-  assert.equal(players[0].inventory.pistol, null)
+  assert.equal(players[0].inventory.pistol, 9)
   const rocket: Action = { ...ids, kind: 'rocket', angle: 25, direction: 'right', power: 40 }
   const a = flat().act(rocket, 8),
     b = flat().act(rocket, -8)
@@ -138,7 +153,87 @@ test('le vent dévie seulement la roquette. Les dégâts et la trajectoire sont 
   assert.notDeepEqual(a.report.impact, b.report.impact)
   assert(a.report.changedRows.length > 0)
   assert.throws(() => act({ ...rocket, power: 101 }), code('INVALID_REQUEST'))
-  assert.equal(players[0].inventory.rocket, 3)
+  assert.throws(() => act({ ...rocket, kind: 'grenade', power: 9 }), code('INVALID_REQUEST'))
+  assert.deepEqual(players[0].inventory, { pistol: 9, rocket: null, grenade: null })
+})
+test('deux rebonds de grenade puis explosion, sans effet du vent ni déformation du terrain', () => {
+  const grenade: Action = { ...ids, kind: 'grenade', angle: 20, direction: 'right', power: 35 }
+  const { act, ground } = flat()
+  const before = ground.terrain()
+  const result = act(grenade, 8)
+  assert.deepEqual(result, flat().act(grenade, -8))
+  const { report, effects } = result
+  assert(effects && report.impact)
+  const touches = effects.points.filter(({ y }, i, points) => y === 45 && points[i - 1].y < 45)
+  assert.equal(touches.length, 3)
+  assert.deepEqual(touches.at(-1), report.impact)
+  assert.deepEqual(report.changedRows, [])
+  assert.deepEqual(ground.terrain(), before)
+  // Un hamster à côté du dernier contact est blessé par l’explosion même sans impact direct.
+  const nearby = flat()
+  nearby.players[1].hamsters[0].x = report.impact.x + 7
+  const splash = nearby.act(grenade).report
+  assert.deepEqual(splash.impact, report.impact)
+  assert.equal(splash.damage[0].cause, 'splash')
+  assert.equal(splash.damage[0].seat, 2)
+  assert(splash.damage[0].amount > 0 && splash.damage[0].amount < rules.grenade.damage)
+})
+test('la grenade explose dès le contact direct avec un personnage', () => {
+  const { act, players } = flat()
+  const target = players[1].hamsters[0]
+  target.x = 56
+  const { report, effects } = act({ ...ids, kind: 'grenade', angle: 0, direction: 'right', power: 100 })
+  assert.equal(report.impact?.x, target.x - 3)
+  assert(effects?.points.every(({ y }) => y < 45))
+  assert.deepEqual(report.damage[0], { seat: 2, hamster: 1, cause: 'hit', amount: rules.grenade.damage })
+  assert.deepEqual(report.changedRows, [])
+})
+test('un saut sur sol plat ne consomme ni le tour ni les munitions et publie le trajet des pieds', () => {
+  for (const direction of ['left', 'right'] as const) {
+    const { unit, act, ground, players } = flat()
+    const terrain = ground.terrain()
+    const { report, effects, endsTurn } = act({ ...ids, kind: 'jump', direction })
+    assert(!endsTurn && effects)
+    assert.deepEqual(report.from, { x: 32, y: 44 })
+    assert.deepEqual(effects.points[0], report.from)
+    assert.equal(unit.x, 32 + (direction === 'right' ? rules.jumpDistance : -rules.jumpDistance))
+    assert.equal(unit.y, 44)
+    assert.deepEqual(effects.points.at(-1), { x: unit.x, y: unit.y })
+    assert.equal(Math.min(...effects.points.map(({ y }) => y)), 44 - rules.jumpHeight)
+    assert.equal(effects.durationMs, 500)
+    assert.equal(unit.hp, rules.hp)
+    assert.deepEqual(report.changedRows, [])
+    assert.deepEqual(ground.terrain(), terrain)
+    assert.deepEqual(players[0].inventory, { pistol: 10, rocket: null, grenade: null })
+  }
+})
+test('le saut franchit une marche haute mais ne traverse jamais un mur', () => {
+  const { unit, act, ground } = flat()
+  const jump: Action = { ...ids, kind: 'jump', direction: 'right' }
+  const profile = (wall: number, top: number) =>
+    Array.from({ length: 160 }, (_, x) => (x === wall ? top : 45))
+  ground.fill(profile(36, 0))
+  const before = ground.terrain()
+  assert.throws(() => act(jump), code('BLOCKED'))
+  assert.deepEqual(ground.terrain(), before)
+  assert.deepEqual([unit.x, unit.y, unit.hp], [32, 44, 100])
+  ground.fill(profile(40, 35))
+  const { effects } = act(jump)
+  assert(effects && unit.x > 43)
+  assert(effects.points.every(({ x, y }) => Math.abs(x - 40) > 3 || y < 35))
+})
+test('le sommet du saut n’entre pas dans le calcul des dégâts de chute', () => {
+  for (const [descent, hp] of [
+    [8, 100],
+    [12, 95],
+    [45, 0],
+  ]) {
+    const { unit, act, ground } = flat()
+    ground.fill(Array.from({ length: 160 }, (_, x) => (x >= 37 ? 45 + descent : 45)))
+    const { endsTurn } = act({ ...ids, kind: 'jump', direction: 'right' })
+    assert.equal(unit.hp, hp)
+    assert.equal(endsTurn, hp === 0)
+  }
 })
 test('un obstacle arrête le tir et le mouvement, une marche de 3 cellules est franchissable', () => {
   const { unit, act, ground, players } = flat()

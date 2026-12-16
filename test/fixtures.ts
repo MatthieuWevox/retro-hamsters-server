@@ -26,8 +26,13 @@ export const rules: Rules = {
   climb: 3,
   fallDamage: 5,
   maxWind: 8,
-  pistol: { stock: null, damage: 40 },
-  rocket: { stock: 3, damage: 65, minPower: 10, maxPower: 100, radius: 18, crater: 11 },
+  jumpHeight: 16,
+  jumpDistance: 16,
+  burrowChance: 0,
+  defaultWeapon: 'rocket',
+  pistol: { stock: 10, damage: 40 },
+  rocket: { stock: null, damage: 65, minPower: 10, maxPower: 100, radius: 18, crater: 11 },
+  grenade: { stock: null, damage: 55, minPower: 10, maxPower: 100, radius: 15, bounces: 2 },
 }
 
 class MemoryChannels implements Channels {

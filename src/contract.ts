@@ -1,5 +1,5 @@
-// Généré à partir de protocol.v1.json. Modifier la source du contrat, puis régénérer.
-export type RetroHamstersV1 = GameEvent | FxEvent | SocialEvent | State
+// Généré à partir de protocol.v2.json. Modifier la source du contrat, puis régénérer.
+export type RetroHamstersV2 = GameEvent | FxEvent | SocialEvent | State
 
 export type GameId = string
 export type InstanceId = string
@@ -64,6 +64,20 @@ export type Action =
   | {
       commandId: string
       turnId: number
+      kind: 'grenade'
+      direction: 'left' | 'right'
+      angle: number
+      power: number
+    }
+  | {
+      commandId: string
+      turnId: number
+      kind: 'jump'
+      direction: 'left' | 'right'
+    }
+  | {
+      commandId: string
+      turnId: number
       kind: 'pass'
     }
 export type Social =
@@ -77,7 +91,7 @@ export type Social =
     }
 export type Admission =
   | {
-      version: 1
+      version: 2
       instanceId: InstanceId
       revision: number
       gameId: GameId
@@ -88,7 +102,7 @@ export type Admission =
       password?: Password
     }
   | {
-      version: 1
+      version: 2
       instanceId: InstanceId
       revision: number
       gameId: GameId
@@ -99,7 +113,7 @@ export type Admission =
     }
 export type Access =
   | {
-      version: 1
+      version: 2
       instanceId: InstanceId
       revision: number
       gameId: GameId
@@ -108,7 +122,7 @@ export type Access =
       name: Nickname
     }
   | {
-      version: 1
+      version: 2
       instanceId: InstanceId
       revision: number
       gameId: GameId
@@ -211,19 +225,31 @@ export interface Rules {
   hp: number
   maxSteps: number
   climb: number
+  jumpHeight: number
+  jumpDistance: number
   fallDamage: number
   maxWind: number
+  burrowChance: number
+  defaultWeapon: 'rocket'
   pistol: {
     damage: number
-    stock: null
+    stock: 10
   }
   rocket: {
     damage: number
-    stock: number
+    stock: null
     minPower: number
     maxPower: number
     radius: number
     crater: number
+  }
+  grenade: {
+    damage: number
+    stock: null
+    minPower: number
+    maxPower: number
+    radius: number
+    bounces: number
   }
 }
 export interface Hamster {
@@ -244,8 +270,9 @@ export interface Player {
    */
   hamsters: Hamster[]
   inventory: {
-    pistol: null
-    rocket: number
+    rocket: null
+    grenade: null
+    pistol: number
   }
 }
 export interface Turn {
@@ -257,7 +284,7 @@ export interface Turn {
   remainingMs: number
 }
 export interface State {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   gameId: GameId
@@ -305,13 +332,13 @@ export interface EditPlayer {
   ready?: boolean
 }
 export interface Adapter {
-  version: 1
+  version: 2
   adapterToken: Token
   username: string
   redisPassword: Token
 }
 export interface Offer {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   gameId: GameId
@@ -323,13 +350,13 @@ export interface PrivateCode {
   password: Password
 }
 export interface Ack {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   serverTime: number
 }
 export interface ActionAck {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   serverTime: number
@@ -337,7 +364,7 @@ export interface ActionAck {
   turnId: number
 }
 export interface Problem {
-  version: 1
+  version: 2
   error: {
     code:
       | 'INVALID_REQUEST'
@@ -382,7 +409,7 @@ export interface Fall {
 export interface ActionReport {
   seat: Seat
   hamster: HamsterNumber
-  kind: 'move' | 'pass' | 'pistol' | 'rocket'
+  kind: 'move' | 'pass' | 'pistol' | 'rocket' | 'grenade' | 'jump'
   from: Point
   impact: Point | null
   /**
@@ -402,7 +429,7 @@ export interface ActionReport {
   damage: Damage[]
 }
 export interface GameEvent {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   type:
@@ -433,7 +460,7 @@ export interface GameEvent {
   }
 }
 export interface FxEvent {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   type: 'trajectory'
@@ -445,7 +472,7 @@ export interface FxEvent {
   durationMs: number
 }
 export interface SocialEvent {
-  version: 1
+  version: 2
   instanceId: InstanceId
   revision: number
   type: 'social'

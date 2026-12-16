@@ -59,7 +59,7 @@ export class Room {
   ) {}
 
   private envelope() {
-    return { version: 1 as const, instanceId: this.instanceId, revision: this.revision }
+    return { version: 2 as const, instanceId: this.instanceId, revision: this.revision }
   }
   private ack(now: number): Ack {
     return { ...this.envelope(), serverTime: now }
@@ -178,7 +178,11 @@ export class Room {
       ready: false,
       connected: true,
       hamsters: [],
-      inventory: { pistol: null, rocket: this.rules.rocket.stock },
+      inventory: {
+        rocket: this.rules.rocket.stock,
+        grenade: this.rules.grenade.stock,
+        pistol: this.rules.pistol.stock,
+      },
     })
     return this.admit(seat, adapter, now, this.players.length === 1 ? 'created' : 'joined')
   }

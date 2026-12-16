@@ -7,7 +7,7 @@ test('Fastify vérifie le contrat avant exécution, ne reflète pas les données
   const { directory, host, state, play } = fixture()
   const app = await api(directory, async () => true)
   t.after(() => app.close())
-  const path = '/api/v1/games/' + host.gameId
+  const path = '/api/v2/games/' + host.gameId
   const headers = { authorization: 'Bearer ' + host.token }
   const bad = [
     { name: '12345678901234567' },
@@ -17,7 +17,7 @@ test('Fastify vérifie le contrat avant exécution, ne reflète pas les données
     { name: 'Toto', seat: 4 },
   ]
   for (const payload of bad) {
-    const reply = await app.inject({ method: 'POST', url: '/api/v1/games', payload })
+    const reply = await app.inject({ method: 'POST', url: '/api/v2/games', payload })
     assert.equal(reply.statusCode, 400)
     assert.equal(reply.json().error.code, 'INVALID_REQUEST')
   }
@@ -47,7 +47,7 @@ test('Fastify vérifie le contrat avant exécution, ne reflète pas les données
   assert.equal(huge.json().error.code, 'TOO_LARGE')
   assert.equal((await app.inject({ method: 'GET', url: path + '/state' })).statusCode, 401)
   assert.equal(
-    (await app.inject({ method: 'GET', url: '/api/v1/games/123/state', headers })).statusCode,
+    (await app.inject({ method: 'GET', url: '/api/v2/games/123/state', headers })).statusCode,
     400,
   )
   const guest = play()
@@ -63,9 +63,18 @@ test('Fastify vérifie le contrat avant exécution, ne reflète pas les données
     { ...fire, turnId: 0 },
     { ...fire, commandId: '' },
     { ...fire, damage: 100 },
+    { ...fire, kind: 'pistol' },
+    { ...fire, kind: 'grenade', power: 101 },
+    { ...fire, kind: 'grenade', power: 9 },
+    { ...fire, kind: 'grenade', power: undefined },
+    { kind: 'jump', turnId: 1, commandId: 'no-direction' },
+    { kind: 'jump', direction: 'up', turnId: 1, commandId: 'vertical' },
+    { kind: 'jump', direction: 'left', turnId: 1, commandId: 'distance', steps: 10 },
+    { kind: 'dig', turnId: 1, commandId: 'dig' },
   ]) {
     const reply = await app.inject({ method: 'POST', url: path + '/actions', headers, payload })
     assert.equal(reply.statusCode, 400)
+    assert.equal(reply.json().version, 2)
   }
   assert.deepEqual(state(), before)
   assert.equal(state(guest).turn?.seat, 1)
@@ -79,7 +88,7 @@ test('fréquence limitée, même format d’erreur pour les requêtes refusées'
   t.after(() => app.close())
   assert.equal((await app.inject('/health/ready')).statusCode, 503)
   for (let i = 0; i < 61; i++) {
-    const result = await app.inject({ method: 'POST', url: '/api/v1/adapters', payload: {} })
+    const result = await app.inject({ method: 'POST', url: '/api/v2/adapters', payload: {} })
     assert.equal(result.statusCode, i === 60 ? 429 : 201)
     if (i === 60) assert.equal(result.json().error.code, 'RATE_LIMITED')
   }
@@ -89,7 +98,7 @@ test('un quota commun épuisé laisse fonctionner présence, contrôle des droit
   const { directory, host, adapter } = fixture()
   const app = await api(directory, async () => true)
   t.after(() => app.close())
-  const path = '/api/v1/games/' + host.gameId
+  const path = '/api/v2/games/' + host.gameId
   const headers = { authorization: 'Bearer ' + host.token, 'x-adapter-token': adapter }
   const read = (suffix: string) => app.inject({ url: path + suffix, headers })
   for (let i = 0; i < 2400; i++) assert.equal((await read('/code')).statusCode, 200)

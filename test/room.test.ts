@@ -104,6 +104,7 @@ test('autorité des tours et déduplication des actions, même après rotation d
   const shot: Action = { kind: 'pistol', angle: 0, direction: 'right', turnId: 1, commandId: 'p1' }
   const ack = call((r, t) => r.act(renewed.token, shot, t))
   assert.equal(state(renewed).phase, 'resolving')
+  assert.equal(state(renewed).players[0].inventory.pistol, 9)
   assert.throws(
     () => call((r, t) => r.act(renewed.token, { ...shot, commandId: 'p2' }, t)),
     code('WRONG_PHASE'),
@@ -115,10 +116,68 @@ test('autorité des tours et déduplication des actions, même après rotation d
     call((r, t) => r.act(renewed.token, shot, t)),
     ack,
   )
+  assert.equal(state(guest).players[0].inventory.pistol, 9)
+  assert.equal(state(guest).players[1].inventory.pistol, 10)
   const events = bus.history.filter((e) => 'data' in e)
   assert(events.every((e, i) => e.revision === i + 1 && e.data.state.revision === e.revision))
   assert(!JSON.stringify(bus.history).includes(renewed.token))
   assert(!JSON.stringify(bus.history).includes('password'))
+})
+
+test('saut synchronisé, puis grenade au même tour, droits contrôlés et effets dédupliqués', () => {
+  const { host, play, call, other, state, bus, advance } = fixture()
+  const guest = play()
+  const viewer = call((r, t) => r.spectate(undefined, other, t))
+  advance(1250)
+  const before = state()
+  const inventory = { rocket: null, grenade: null, pistol: 10 }
+  assert.equal(before.rules.defaultWeapon, 'rocket')
+  for (const player of before.players) assert.deepEqual(player.inventory, inventory)
+  const act = (token: string, action: Action) => call((r, t) => r.act(token, action, t))
+  const jump: Action = { kind: 'jump', turnId: 1, commandId: 'j1', direction: 'right' }
+  const grenade: Action = {
+    kind: 'grenade',
+    turnId: 1,
+    commandId: 'g1',
+    direction: 'right',
+    angle: 90,
+    power: 100,
+  }
+  for (const command of [jump, grenade]) {
+    assert.throws(() => act(viewer.token, command), code('FORBIDDEN'))
+    assert.throws(() => act(guest.token, command), code('NOT_YOUR_TURN'))
+    assert.throws(
+      () => act(host.token, { ...command, turnId: 2, commandId: 'stale-' + command.kind }),
+      code('STALE_TURN'),
+    )
+  }
+  assert.deepEqual(state(), before)
+  function applyOnce(command: Action) {
+    const n = bus.history.length
+    const receipt = act(host.token, command)
+    assert.deepEqual(act(host.token, command), receipt)
+    const events = bus.history.slice(n)
+    assert.equal(events.length, 2)
+    const effect = events.find((e) => e.type === 'trajectory')
+    const event = events.find((e) => e.type === 'actionResolved')
+    assert(effect && event && 'data' in event)
+    assert.equal(effect.revision, receipt.revision)
+    assert.equal(event.revision, receipt.revision)
+    assert.equal(event.data.action?.kind, command.kind)
+    assert.deepEqual(event.data.state, state(viewer))
+    assert.deepEqual(state(guest), state(host))
+    assert.deepEqual(state(guest).players[0].inventory, inventory)
+    return receipt
+  }
+  const receipt = applyOnce(jump)
+  assert.equal(state().phase, 'playing')
+  assert.deepEqual(state().turn, before.turn)
+  assert.notDeepEqual(state().players[0].hamsters[0], before.players[0].hamsters[0])
+  assert.throws(() => act(host.token, { ...jump, direction: 'left' }), code('COMMAND_CONFLICT'))
+  applyOnce(grenade)
+  assert.equal(state().phase, 'resolving')
+  assert.deepEqual(act(host.token, jump), receipt)
+  assert.throws(() => act(host.token, { ...jump, commandId: 'j2' }), code('WRONG_PHASE'))
 })
 
 test('tour à 60 s pile et absence hors tour, puis résolution avant la pause', () => {
@@ -172,8 +231,11 @@ test('priorité au titulaire, un ancien jeton ne peut plus recevoir ni piloter l
 test('reprise par Hugo de la place de Léa, compteurs, terrain, tour et inventaire gelés', () => {
   const { host, play, advance, state, call, other, password } = fixture(12)
   const guest = play(2)
+  call((r, t) =>
+    r.act(host.token, { kind: 'pistol', direction: 'left', angle: 90, turnId: 1, commandId: 'p1' }, t),
+  )
+  advance(state().resolutionUntil! - state().serverTime, host, guest)
   // Deux actions ordinaires produisent 40 puis 17 points de dégâts sur le hamster nº 2.
-  advance(60000, host, guest)
   call((r, t) =>
     r.act(guest.token, { kind: 'pistol', direction: 'right', angle: 0, turnId: 2, commandId: 'p' }, t),
   )
@@ -212,6 +274,7 @@ test('reprise par Hugo de la place de Léa, compteurs, terrain, tour et inventai
   assert.equal(after.turn?.remainingMs, 17000)
   assert.equal(after.elapsedMs, paused.elapsedMs)
   assert.deepEqual(after.terrain, paused.terrain)
+  assert.deepEqual(after.players[0].inventory, { rocket: null, grenade: null, pistol: 9 })
   assert.deepEqual(after.players[0].inventory, paused.players[0].inventory)
   assert.deepEqual(after.players[0].hamsters, paused.players[0].hamsters)
   assert.deepEqual(after.order, paused.order)

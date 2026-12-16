@@ -10,11 +10,11 @@ import type {
   Turn,
 } from '../contract.js'
 import { feet, type Ground } from './terrain.js'
+import { trace, type Shot } from './projectile.js'
 import { requireThat } from './support.js'
 
 type Changes = Pick<ActionReport, 'falls' | 'damage'>
-type Piece = { seat: number; unit: Hamster }
-type Shot = Extract<Action, { angle: number }>
+export type Piece = { seat: number; unit: Hamster }
 export type Effects = Pick<FxEvent, 'points' | 'durationMs'>
 
 export function hurt({ seat, unit }: Piece, amount: number, cause: Damage['cause'], log: Damage[]) {
@@ -95,75 +95,64 @@ export class Simulation {
     requireThat(unit.x !== report.from.x, 409, 'BLOCKED', 'Passage bloqué.')
   }
 
-  // Tracé en coordonnées du plateau. Les échantillons successifs ne sautent aucune cellule.
-  private trace(unit: Hamster, action: Shot, wind: number) {
-    const angle = (action.angle * Math.PI) / 180
-    const rocket = action.kind === 'rocket'
-    const dir = action.direction === 'right' ? 1 : -1
-    const start = { x: unit.x, y: unit.y - Math.floor(this.rules.height / 2) }
-    const points: [Point, ...Point[]] = [start]
-    const speed = rocket ? action.power / 100 : 1
-    let x = start.x,
-      y = start.y
-    let dx = dir * Math.cos(angle) * speed,
-      dy = -Math.sin(angle) * speed
-    let leftSelf = false
-    let target: Piece | undefined
-    let impact: Point | null = null
-    let previous = start
-    for (let i = 1; i <= 3600; i++) {
-      x += dx / 2
-      y += dy / 2
-      if (rocket) {
-        dx += wind * 0.00009
-        dy += 0.0015
+  private jump(unit: Hamster, action: Extract<Action, { kind: 'jump' }>, from: Point): Effects {
+    const { jumpHeight, jumpDistance } = this.rules
+    const sign = action.direction === 'right' ? 1 : -1
+    const points: [Point, ...Point[]] = [from]
+    // Un pas ne parcourt jamais plus d’une cellule par axe. Tester séparément la montée
+    // et l’avancée empêche de couper en diagonale à travers le plafond ou un autre hamster.
+    const steps = 4 * Math.max(jumpDistance, jumpHeight)
+    let { x, y } = from
+    let progress = 0
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const nextY = from.y - Math.round(4 * jumpHeight * t * (1 - t))
+      if (nextY !== y && !this.free(unit, x, nextY)) break
+      y = nextY
+      const next = Math.round(t * jumpDistance)
+      if (next > progress) {
+        if (this.free(unit, x + sign, y)) x += sign
+        progress = next
       }
-      const cell = { x: Math.round(x), y: Math.round(y) }
-      if (cell.x < 0 || cell.x >= this.ground.width || cell.y < 0 || cell.y >= this.ground.height) break
-      // Conserver un pas de temps régulier même si le centre reste dans la même cellule.
-      if (i % 4 === 0) points.push(cell)
-      if (cell.x === previous.x && cell.y === previous.y) continue
-      previous = cell
-      const inside = (h: Hamster) =>
-        Math.abs(cell.x - h.x) <= this.half && cell.y <= h.y && cell.y > h.y - this.rules.height
-      if (!inside(unit)) leftSelf = true
-      target = this.pieces.find((p) => (p.unit !== unit || leftSelf) && inside(p.unit))
-      if (target || this.ground.solid(cell.x, cell.y)) {
-        impact = cell
-        break
-      }
+      points.push({ x, y })
     }
-    if (points.length === 1 || points.at(-1) !== previous) points.push(previous)
-    const durationMs = rocket ? Math.min(1400, 450 + points.length * 7) : 220
-    return { impact, target, fx: { points, durationMs } }
+    requireThat(x !== from.x, 409, 'BLOCKED', 'Saut bloqué.')
+    // Une collision coupe l’arc. Seule la chute sous le niveau de départ peut blesser.
+    while (y < from.y && this.free(unit, x, y + 1)) points.push({ x, y: ++y })
+    unit.x = x
+    unit.y = y
+    return { points, durationMs: 500 }
   }
 
   private fire(piece: Piece, action: Shot, team: Player, wind: number, report: ActionReport): Effects {
     const { rocket, pistol, height } = this.rules
-    if (action.kind === 'rocket') {
-      requireThat(team.inventory.rocket > 0, 409, 'NO_AMMO', 'Stock épuisé pour cette équipe.')
+    if (action.kind === 'pistol') {
+      requireThat(team.inventory.pistol > 0, 409, 'NO_AMMO', 'Plus de balles pour cette équipe.')
+      team.inventory.pistol--
+    } else {
+      const { minPower, maxPower } = this.rules[action.kind]
       requireThat(
-        action.power >= rocket.minPower && action.power <= rocket.maxPower,
+        action.power >= minPower && action.power <= maxPower,
         400,
         'INVALID_REQUEST',
         'Puissance hors limites.',
       )
-      team.inventory.rocket--
     }
-    const { impact, target, fx } = this.trace(piece.unit, action, wind)
+    const { impact, target, fx } = trace(piece.unit, action, wind, this.pieces, this.ground, this.rules)
     report.impact = impact
     if (!impact) return fx
     if (action.kind === 'pistol') {
       if (target) hurt(target, pistol.damage, 'hit', report.damage)
       return fx
     }
-    report.changedRows = this.ground.dig(impact.x, impact.y, rocket.crater)
+    const { damage, radius } = this.rules[action.kind]
+    if (action.kind === 'rocket') report.changedRows = this.ground.dig(impact.x, impact.y, rocket.crater)
     for (const other of this.pieces) {
       const h = other.unit
       const distance = Math.hypot(h.x - impact.x, h.y - Math.floor(height / 2) - impact.y)
-      if (target === other) hurt(other, rocket.damage, 'hit', report.damage)
-      else if (distance < rocket.radius)
-        hurt(other, Math.ceil(rocket.damage * (1 - distance / rocket.radius)), 'splash', report.damage)
+      if (target === other) hurt(other, damage, 'hit', report.damage)
+      else if (distance < radius)
+        hurt(other, Math.ceil(damage * (1 - distance / radius)), 'splash', report.damage)
     }
     return fx
   }
@@ -189,8 +178,18 @@ export class Simulation {
     }
     let effects: Effects | undefined
     if (action.kind === 'move') this.move(piece, action, report)
+    else if (action.kind === 'jump') effects = this.jump(piece.unit, action, report.from)
     else if (action.kind !== 'pass') effects = this.fire(piece, action, team, turn.wind, report)
     this.settleAll(report)
-    return { report, effects, endsTurn: action.kind !== 'move' || piece.unit.hp === 0 }
+    if (action.kind === 'jump' && effects) {
+      // Inclure l’atterrissage réel, même si le sol est plus bas que le départ.
+      const last = effects.points.at(-1)!
+      for (let y = last.y + 1; y <= piece.unit.y; y++) effects.points.push({ x: last.x, y })
+    }
+    return {
+      report,
+      effects,
+      endsTurn: (action.kind !== 'move' && action.kind !== 'jump') || piece.unit.hp === 0,
+    }
   }
 }

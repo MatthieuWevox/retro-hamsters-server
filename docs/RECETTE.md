@@ -1,4 +1,22 @@
-# Recette V1 du 16 décembre 2026
+# Recette du serveur · Arsenal et terriers
+
+## Contrôles sur le protocole 2
+
+- `npm run typecheck`, `npm run build` et les 37 tests de `npm test` réussissent. Les tests couvrent notamment les 10 balles communes, les deux stocks illimités, le refus après épuisement, les rebonds et les collisions des sauts.
+- Le test de sortie couvre les quatre tailles, deux à quatre équipes et un à quatre hamsters par équipe. Sur 18 graines pour chacune de ces 48 configurations, les 864 terriers sont fermés et réservent 23 cellules de hauteur. Le tir au plafond à 90° et à pleine puissance laisse le sol intact. Le hamster conserve ses 100 PV et atteint la surface en un saut. Le cas d’un rebord occupé est testé séparément.
+- Un impact contre la paroi gauche ou droite, à cinq cellules du centre du hamster, lui enlève 47 PV par effet de souffle. Le tireur termine à 53 PV. Le test vérifie la cause et le montant des dégâts.
+- Un premier projet Compose a démarré avec le catalogue précédent (deux objets). Après arrêt sans suppression des volumes, la mise à jour applique la deuxième migration. PostgreSQL contient les deux migrations, les quatre cartes et les trois objets. Le redémarrage ne duplique pas les données.
+- Sur un clone Git propre et autonome, `GAME_SEED=5 docker compose up --build -d --wait` a démarré PostgreSQL, Redis et l’API avec des volumes vierges. La sonde de disponibilité est passée au vert. Les cinq tests de `npm run test:integration` ont réussi.
+- Le [test de conformité du protocole](https://github.com/MatthieuWevox/retro-hamsters-protocol/blob/97b85c00be07407e48e70d76ac3230ac9af4e524/checks/live.mjs) est passé en surface et en terrier. Dans les deux cas, les 15 routes, 21 messages et trois canaux sont conformes.
+- Deux navigateurs Chromium indépendants ont joué un duel avec un départ souterrain. Les deux écrans ont affiché la victoire de Léa, avec 20 PV contre 0. La sortie du terrier a également été vérifiée sur l’autre écran et après rechargement.
+
+Pour reproduire le départ en terrier, utiliser la graine et les réglages du [guide](../README.md#organisation-et-choix-v1). Les essais utilisent les services réels sur la même machine. Le matériel étudiant physique reste à tester en salle.
+
+---
+
+# Archive de la recette initiale · Protocole 1
+
+Les résultats, écrans et réserves indiqués ci-dessous décrivent la version antérieure à la mise à jour.
 
 ## Installation autonome
 
