@@ -1,23 +1,44 @@
 import type { Hamster, MapProfile, Player, Rules, Segment, Terrain } from '../contract.js'
+import { trace } from './projectile.js'
 import type { Random } from './support.js'
 
-// Avec un cratère de rayon 11, un impact au plafond atteint les pieds et préserve
-// le sol. Le rebord horizontal accueille le saut même après un pas dans le terrier.
-const chamber = { roof: 2, height: 11, radius: 4, ledge: 16, spacing: 22 }
+// Mesures depuis les pieds du hamster. Le rebord reste à portée de saut,
+// la voûte dépasse le plateau pour éloigner l'impact du centre du personnage.
+const chamber = { height: 23, depth: 14, roof: 2, radius: 4, ledge: 16, spacing: 22 }
 
-// Garder assez de place pour le saut et un premier tir non fatal avec le profil de référence.
 export function supportsBurrows(rules: Rules) {
-  const { rocket, width, height, jumpHeight, jumpDistance, hp } = rules
-  const distance = chamber.height - Math.floor(height / 2)
-  const loss = Math.ceil(rocket.damage * Math.max(0, 1 - distance / rocket.radius))
-  return (
-    width === 7 &&
-    height === 8 &&
-    rocket.crater === chamber.height &&
-    jumpHeight === chamber.ledge &&
-    jumpDistance === chamber.ledge &&
-    loss < hp
+  const { rocket, width, height, jumpHeight, jumpDistance } = rules
+  if (
+    width !== 7 ||
+    height !== 8 ||
+    rocket.crater !== 11 ||
+    jumpHeight !== chamber.ledge ||
+    jumpDistance !== chamber.ledge ||
+    chamber.height - Math.floor(height / 2) < rocket.radius
   )
+    return false
+
+  // Vérifier une seule fois au chargement du catalogue que même le vent maximal
+  // laisse le tir vertical atteindre le centre du toit. Réutiliser la physique du jeu.
+  const unit = { number: 1, x: chamber.ledge, y: chamber.height + chamber.roof, hp: rules.hp }
+  const ground = new Ground(2 * chamber.ledge + 1, unit.y + 2)
+  ground.fill(Array(ground.width).fill(unit.y - chamber.depth + 1), unit)
+  const { impact } = trace(
+    unit,
+    {
+      kind: 'rocket',
+      direction: 'right',
+      angle: 90,
+      power: rocket.maxPower,
+      turnId: 1,
+      commandId: 'test',
+    },
+    rules.maxWind,
+    [{ unit, seat: 1 }],
+    ground,
+    rules,
+  )
+  return impact?.x === unit.x && impact.y === unit.y - chamber.height
 }
 
 export class Ground {
@@ -60,15 +81,25 @@ export class Ground {
     for (let x = 0; x < this.width; x++) {
       for (let y = profile[x]; y < this.height; y++) this.cells[y * this.width + x] = 1
     }
-    if (burrow) {
-      const ceiling = profile[burrow.x] + chamber.roof
-      for (let y = ceiling; y <= burrow.y; y++) {
-        const half = y === ceiling ? chamber.radius - 1 : chamber.radius
-        const middle = y * this.width + burrow.x
-        this.cells.fill(0, middle - half, middle + half + 1)
-      }
-    }
+    if (burrow) this.carveBurrow(burrow)
     for (let y = 0; y < this.height; y++) this.encode(y)
+  }
+
+  private carveBurrow({ x, y }: Hamster) {
+    const { height, depth, roof, radius } = chamber
+    const ceiling = y - height
+    // Surélever uniquement le toit. La marge de placement réserve le flanc
+    // de chaque côté, même sur la petite carte à seize hamsters.
+    for (let row = ceiling - roof + 1; row <= y - depth; row++) {
+      const middle = row * this.width + x
+      const half = radius + Math.min(row - ceiling, 1)
+      this.cells.fill(1, middle - half, middle + half + 1)
+    }
+    for (let row = ceiling + 1; row <= y; row++) {
+      const middle = row * this.width + x
+      const half = row <= ceiling + roof ? radius - 1 : radius
+      this.cells.fill(0, middle - half, middle + half + 1)
+    }
   }
 
   dig(cx: number, cy: number, radius: number) {
@@ -174,7 +205,7 @@ export function generate(
       heights[x] = Math.round(y0 + ((y1 - y0) * (1 - Math.cos(Math.PI * t))) / 2)
     }
   }
-  if (burrow) burrow.y += chamber.roof + chamber.height
+  if (burrow) burrow.y += chamber.depth
   ground.fill(heights, burrow)
   return ground
 }

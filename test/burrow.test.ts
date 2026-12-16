@@ -19,7 +19,10 @@ function board(map: MapProfile, seats: number, count: number, seed: number, burr
   const random = new Random(seed)
   const ground = generate(map, players, count, { ...rules, burrowChance }, random)
   const pieces = living(players)
-  const buried = pieces.filter(({ unit }) => ground.solid(unit.x, unit.y - 11))
+  const buried = pieces.filter(({ unit }) => {
+    for (let row = 0; row < unit.y - rules.height; row++) if (ground.solid(unit.x, row)) return true
+    return false
+  })
   return { ground, players, pieces, buried, wind: random.between(-rules.maxWind, rules.maxWind) }
 }
 
@@ -52,14 +55,14 @@ test('le plafond résiste au saut, puis le cratère et la remontée persistent a
   const jump = { kind: 'jump', direction: 'right', turnId: 1, commandId: 'j1' } as const
   call((r, t) => r.act(host.token, jump, t))
   const inside = state().players[0].hamsters[0]
-  assert.equal(inside.y, 56)
+  assert.equal(inside.y, 57)
   assert.equal(inside.x, 41)
   call((r, t) =>
     r.act(host.token, { ...jump, commandId: 'r', kind: 'rocket', angle: 90, power: 100 }, t),
   )
   const shot = state()
   assert.equal(shot.phase, 'resolving')
-  assert.equal(shot.players[0].hamsters[0].hp, 60)
+  assert.equal(shot.players[0].hamsters[0].hp, rules.hp)
   assert.notDeepEqual(shot.terrain, before.terrain)
   assert.deepEqual(before, snapshot)
   advance(shot.resolutionUntil! - shot.serverTime, host, guest)
@@ -67,7 +70,7 @@ test('le plafond résiste au saut, puis le cratère et la remontée persistent a
   advance(250, host, guest)
   call((r, t) => r.act(host.token, { ...jump, commandId: 'j2', turnId: 3 }, t))
   const after = state()
-  assert.deepEqual(after.players[0].hamsters[0], { number: 1, x: 53, y: 43, hp: 60 })
+  assert.deepEqual(after.players[0].hamsters[0], { number: 1, x: 48, y: 43, hp: rules.hp })
   assert.equal(after.turn?.id, 3)
   assert.deepEqual(after.terrain, shot.terrain)
   assert.deepEqual(state(guest), after)
@@ -82,11 +85,14 @@ test('un terrier fermé, un sol intact et une sortie en un saut sur les 48 confi
           assert.equal(buried.length, 1)
           const { seat, unit } = buried[0]
           const { x, y } = unit
+          const ceiling = y - 23
+          assert(y - Math.floor(rules.height / 2) - ceiling > rules.rocket.radius)
           for (let i = x - 4; i <= x + 4; i++) {
-            assert(ground.solid(i, y - 11))
+            assert(ground.solid(i, ceiling))
             assert(ground.solid(i, y + 1))
           }
-          for (let j = y - 10; j <= y; j++) {
+          for (let j = ceiling + 1; j <= y; j++) {
+            for (let i = x - 3; i <= x + 3; i++) assert(!ground.solid(i, j))
             assert(ground.solid(x - 5, j))
             assert(ground.solid(x + 5, j))
           }
@@ -126,18 +132,18 @@ test('un terrier fermé, un sol intact et une sortie en un saut sur les 48 confi
             turn,
           )
           assert(endsTurn)
-          assert.deepEqual(report.impact, { x: x + offset, y: y - 11 })
+          assert.deepEqual(report.impact, { x: x + offset, y: ceiling })
           assert.deepEqual(report.falls, [])
-          assert.equal(report.damage.length, 1)
-          assert.equal(unit.hp, 60)
+          assert.deepEqual(report.damage, [])
+          assert.equal(unit.hp, rules.hp)
           assert(ground.solid(unit.x, y + 1))
           for (let i = unit.x - 3; i <= unit.x + 3; i++)
-            for (let j = y - 13; j <= y; j++) assert(!ground.solid(i, j))
+            for (let j = 0; j <= y; j++) assert(!ground.solid(i, j))
 
           // Essayer les deux côtés du même cratère, sauf si le bord de carte l'interdit.
           let exits = 0
           for (const sign of [-1, 1]) {
-            const end = x + offset + sign * 12
+            const end = x + sign * 7
             if (end < 3 || end + 3 >= map.width) continue
             unit.x = x + offset
             unit.y = y
@@ -147,9 +153,9 @@ test('un terrier fermé, un sol intact et une sortie en un saut sur les 48 confi
               id: 2,
             })
             assert(!jump.endsTurn)
-            assert.equal(unit.x, end)
-            assert.equal(unit.y, y - 13)
-            assert.equal(unit.hp, 60)
+            assert((unit.x - x) * sign >= 7)
+            assert.equal(unit.y, y - 14)
+            assert.equal(unit.hp, rules.hp)
             assert(ground.solid(unit.x, unit.y + 1))
             exits++
           }
@@ -169,7 +175,7 @@ test('un hamster sur le rebord bloque ce côté, sans empêcher de repartir de l
     turn,
   )
   const blocker = players[1].hamsters[0]
-  blocker.x = 52
+  blocker.x = 47
   const next = { ...turn, id: 3 }
   const jump = { kind: 'jump', direction: 'right', turnId: 3, commandId: 'j' } as const
   const { effects } = sim.apply(jump, players[0], next)
@@ -181,5 +187,22 @@ test('un hamster sur le rebord bloque ce côté, sans empêcher de repartir de l
   sim.apply({ ...jump, commandId: 'j2', direction: 'left' }, players[0], next)
   assert(unit.x < 40)
   assert.equal(unit.y, blocker.y)
-  assert.equal(unit.hp, 60)
+  assert.equal(unit.hp, rules.hp)
+})
+
+test('le souffle de sa propre roquette blesse le hamster face aux parois du terrier', () => {
+  for (const direction of ['left', 'right'] as const) {
+    const { ground, players, buried } = board(rules.maps[0], 2, 1, 5)
+    const { unit, seat } = buried[0]
+    const { x, y } = unit
+    const sim = new Simulation(ground, players, rules)
+    const { report } = sim.apply(
+      { kind: 'rocket', angle: 0, direction, power: 100, turnId: 1, commandId: 'mur' },
+      players[seat - 1],
+      { id: 1, seat, hamster: unit.number, wind: 0, deadline: 60000, remainingMs: 60000 },
+    )
+    assert.deepEqual(report.impact, { x: x + (direction === 'right' ? 5 : -5), y: y - 4 })
+    assert.deepEqual(report.damage, [{ seat, hamster: unit.number, cause: 'splash', amount: 47 }])
+    assert.equal(unit.hp, 53)
+  }
 })
