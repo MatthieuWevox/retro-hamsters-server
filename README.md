@@ -6,7 +6,7 @@ Serveur local de stratégie au tour par tour. Une manche réunit deux à quatre 
 
 ## Déploiement sur une DEV1-S à Paris
 
-Le [guide Scaleway](deploy/README.md) explique comment déployer le serveur et le client web avec Caddy, HTTPS et une liste d’IP autorisées. La surcharge de déploiement garde PostgreSQL, Redis, l’API et la passerelle sur des réseaux Docker privés. Utiliser le lanceur `./deploy/scaleway` pour cette pile. Les commandes ci-dessous restent celles du mode local autonome.
+Pour une VM neuve, suivre l’[installation rapide en SSH](deploy/INSTALLATION.md). Le [guide Scaleway](deploy/README.md) explique comment déployer le serveur et le client web avec Caddy, HTTPS et une liste d’IP autorisées. La surcharge de déploiement garde PostgreSQL, Redis, l’API et la passerelle sur des réseaux Docker privés. Utiliser le lanceur `./deploy/scaleway` pour cette pile. Les commandes ci-dessous restent celles du mode local autonome.
 
 ## Démarrer depuis un clone propre
 
