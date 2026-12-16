@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { Ajv } from 'ajv'
 import { Redis } from 'ioredis'
 import type { Adapter, Admission, Models, GameEvent, FxEvent, SocialEvent } from '../src/contract.js'
-import protocol from '../src/protocol.v1.json' with { type: 'json' }
+import protocol from '../src/protocol.v2.json' with { type: 'json' }
 import { rules } from './fixtures.js'
 
 const base = process.env.API_URL ?? 'http://127.0.0.1:' + (process.env.RH_API_PORT ?? 3100)
@@ -18,7 +18,7 @@ function check<K extends keyof Models>(name: K, value: unknown): Models[K] {
 }
 type Options = { credentials?: Adapter; session?: Admission; body?: object; method?: string }
 async function raw(path: string, { credentials, session, body = {}, method = 'POST' }: Options = {}) {
-  const res = await fetch(base + '/api/v1/' + path, {
+  const res = await fetch(base + '/api/v2/' + path, {
     method,
     signal: AbortSignal.timeout(6000),
     headers: {
@@ -82,18 +82,53 @@ async function until(test: () => boolean) {
   assert.fail('Événement attendu absent')
 }
 
+async function observe(t: TestContext, a: Adapter, host: Admission) {
+  const client = await reader(t, a)
+  const logical: GameEvent[] = [],
+    fx: FxEvent[] = [],
+    social: SocialEvent[] = []
+  let leaked = false
+  const secrets = [host.token, a.adapterToken, a.redisPassword, '"password":']
+  client.on('message', (channel, raw) => {
+    if (secrets.some((s) => raw.includes(s))) leaked = true
+    const event = JSON.parse(raw)
+    if (channel.endsWith(':events')) logical.push(event)
+    else if (channel.endsWith(':fx')) fx.push(event)
+    else social.push(event)
+  })
+  await client.subscribe(prefix(host) + 'events', prefix(host) + 'fx', prefix(host) + 'social')
+
+  // HTTP, état et trajectoire peuvent arriver dans n’importe quel ordre. Seule la révision les relie.
+  async function resolved(revision: number) {
+    const matches = (e: GameEvent | FxEvent) => e.revision === revision
+    await until(() => logical.some(matches) && fx.some(matches))
+    const events = logical.filter(matches)
+    const effects = fx.filter(matches)
+    assert.equal(events.length, 1)
+    assert.equal(effects.length, 1)
+    assert(!leaked)
+    const event = check('GameEvent', events[0])
+    assert.equal(event.type, 'actionResolved')
+    return { event, effect: check('FxEvent', effects[0]) }
+  }
+  return { client, logical, fx, social, resolved }
+}
+
 test('Compose · santé, migration PostgreSQL et règles effectivement publiées', async () => {
   assert.equal((await fetch(base + '/health/ready')).status, 200)
   const sql =
-    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version=1)'
+    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version IN (1,2))'
   const rows = execFileSync(
     'docker',
     ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'hamsters', '-d', 'hamsters', '-tAc', sql],
     { encoding: 'utf8' },
   )
-  assert.equal(rows.trim(), '4|2|1|1')
+  assert.equal(rows.trim(), '4|3|1|2')
   const host = await create(await adapter())
-  assert.deepEqual((await state(host)).rules, rules)
+  assert.deepEqual((await state(host)).rules, {
+    ...rules,
+    burrowChance: Number(process.env.BURROW_CHANCE || 30),
+  })
   await leave(host)
 })
 
@@ -157,22 +192,7 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
   const a = await adapter(),
     b = await adapter()
   const host = await create(a)
-  const client = await reader(t, a)
-  const logical: GameEvent[] = [],
-    fx: FxEvent[] = [],
-    social: SocialEvent[] = []
-  const baseChannel = prefix(host)
-  const channel = baseChannel + 'events'
-  await client.subscribe(channel, baseChannel + 'fx', baseChannel + 'social')
-  let leaked = false
-  client.on('message', (ch, raw) => {
-    if ([host.token, a.adapterToken, a.redisPassword, '"password":'].some((s) => raw.includes(s)))
-      leaked = true
-    const event = JSON.parse(raw)
-    if (ch === channel) logical.push(event)
-    else if (ch.endsWith(':fx')) fx.push(event)
-    else social.push(event)
-  })
+  const { client, logical, fx, social, resolved } = await observe(t, a, host)
   const guest = await join(host, b)
   await update(host, { hamsters: 1, map: 'small' }, 'settings')
   await update(host, { ready: true })
@@ -188,49 +208,101 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
   const requestMove = () =>
     send('ActionAck', 200, route(host, 'actions'), {
       session: host,
-      body: { kind: 'move', direction: 'right', steps: 2, turnId: 1, commandId: 'move1' },
+      body: { kind: 'move', direction: 'right', steps: 1, turnId: 1, commandId: 'move1' },
     })
   const [m1, m2] = await Promise.all([requestMove(), requestMove()])
   assert.deepEqual(m1, m2)
   assert.equal((await state(guest)).revision, old.revision + 1)
   const body = { kind: 'rocket', direction: 'right', power: 55, angle: -35, commandId: 'r1', turnId: 1 }
   const shot = await send('ActionAck', 200, route(host, 'actions'), { session: host, body })
-  // La trajectoire peut arriver avant l’état du tir, alors que le dernier état est encore
-  // celui du déplacement. Seule la révision de l’accusé identifie les deux messages attendus.
-  await until(
-    () =>
-      logical.some((event) => event.revision === shot.revision) &&
-      fx.some((event) => event.revision === shot.revision),
-  )
+  const { event: last } = await resolved(shot.revision)
   client.disconnect()
-  const last = logical.at(-1)!
   assert.equal(last.revision, shot.revision)
-  assert.equal(last.type, 'actionResolved')
   assert.equal(last.data.action?.kind, 'rocket')
   assert(last.data.action.changedRows.length > 0)
   assert.equal(social.length, 2)
   for (const s of social) check('SocialEvent', s)
   assert.equal(fx.length, 1)
-  check('FxEvent', fx[0])
   for (const [i, event] of logical.entries()) {
     check('GameEvent', event)
     assert.equal(event.revision, host.revision + i + 1)
     assert.equal(event.data.state.revision, event.revision)
   }
-  assert(!leaked)
   const { resolutionUntil, serverTime } = last.data.state
   assert(resolutionUntil && resolutionUntil > serverTime)
   await delay(resolutionUntil - serverTime + 50)
   const heartbeat = await send('Ack', 200, route(host, 'heartbeat'), { session: host })
   assert.equal(heartbeat.revision, last.revision + 1)
-  const fresh = await reader(t, a)
-  await fresh.subscribe(channel)
+  const fresh = await observe(t, a, host)
   const recovered = await state(guest)
   assert.equal(recovered.turn?.id, 2)
   assert.notDeepEqual(recovered.terrain, old.terrain)
   assert.deepEqual(recovered.terrain, last.data.state.terrain)
-  assert.equal(recovered.players[0].inventory.rocket, 2)
+  const full = { rocket: null, grenade: null, pistol: 10 }
+  assert.deepEqual(recovered.players[0].inventory, full)
   assert.equal(recovered.revision, heartbeat.revision)
+  // La reconnexion doit aussi permettre de recevoir les nouvelles actions, une fois chacune.
+  for (const [session, body] of [
+    [guest, { kind: 'grenade', direction: 'left', power: 100, angle: 90, commandId: 'g1', turnId: 2 }],
+    [host, { kind: 'pistol', direction: 'right', angle: 90, commandId: 'p1', turnId: 3 }],
+  ] as const) {
+    const fire = () => send('ActionAck', 200, route(session, 'actions'), { session, body })
+    const receipt = await fire()
+    assert.deepEqual(await fire(), receipt)
+    const { event } = await fresh.resolved(receipt.revision)
+    assert.equal(event.data.action?.kind, body.kind)
+    assert.deepEqual(event.data.action.changedRows, [])
+    const snapshot = event.data.state
+    assert.deepEqual(snapshot.players[1].inventory, full)
+    assert.equal(snapshot.players[0].inventory.pistol, body.kind === 'pistol' ? 9 : 10)
+    assert.deepEqual(snapshot.terrain, recovered.terrain)
+    if (body.kind === 'grenade') {
+      await delay(snapshot.resolutionUntil! - snapshot.serverTime + 50)
+      assert.equal((await state(host)).turn?.id, 3)
+    }
+  }
+  await leave(host)
+  await leave(guest)
+})
+
+test('HTTP + Redis réels · un saut autorisé synchronise position et animation sans fermer le tour', async (t) => {
+  const credentials = await adapter()
+  const host = await create(credentials)
+  const guest = await join(host, credentials)
+  await update(host, { hamsters: 1, map: 'small' }, 'settings')
+  await update(host, { ready: true })
+  await update(guest, { ready: true })
+  await start(host)
+  let before = await state(host)
+  // En duel, au moins une des deux places est à la surface.
+  if (before.players[0].hamsters[0].y > before.players[1].hamsters[0].y) {
+    await send('ActionAck', 200, route(host, 'actions'), {
+      session: host,
+      body: { kind: 'pass', commandId: 'pass', turnId: 1 },
+    })
+    const pending = await state(host)
+    if (pending.resolutionUntil) await delay(pending.resolutionUntil - pending.serverTime + 50)
+    before = await state(guest)
+  }
+  assert.equal(before.phase, 'playing')
+  const turn = before.turn!
+  const session = turn.seat === 1 ? host : guest
+  const { resolved } = await observe(t, credentials, host)
+  const direction = turn.seat === 1 ? 'right' : 'left'
+  const jump = await send('ActionAck', 200, route(host, 'actions'), {
+    session,
+    body: { kind: 'jump', direction, commandId: 'jump', turnId: turn.id },
+  })
+  const { event, effect } = await resolved(jump.revision)
+  assert.equal(event.data.action?.kind, 'jump')
+  const after = await state(session === host ? guest : host)
+  assert.equal(after.turn?.deadline, turn.deadline)
+  assert.equal(after.turn?.id, turn.id)
+  assert.deepEqual(after.players, event.data.state.players)
+  assert.deepEqual(effect.points[0], event.data.action.from)
+  const { x, y } = after.players[turn.seat - 1].hamsters[0]
+  assert.notEqual(x, event.data.action.from.x)
+  assert.deepEqual(effect.points.at(-1), { x, y })
   await leave(host)
   await leave(guest)
 })

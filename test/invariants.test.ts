@@ -17,6 +17,19 @@ test('validation du catalogue avant ouverture de l’API', () => {
     { hp: 101 },
     { width: 6 },
     { heartbeatMs: 15000 },
+    { jumpHeight: 0 },
+    { jumpDistance: 161 },
+    { burrowChance: -1 },
+    { burrowChance: 101 },
+    { burrowChance: 0.5 },
+    { defaultWeapon: 'pistol' },
+    { pistol: { ...rules.pistol, stock: null } },
+    { pistol: { ...rules.pistol, stock: 11 } },
+    { rocket: { ...rules.rocket, stock: 3 } },
+    { grenade: { ...rules.grenade, stock: 3 } },
+    { grenade: { ...rules.grenade, bounces: -1 } },
+    { grenade: { ...rules.grenade, bounces: 11 } },
+    { grenade: { ...rules.grenade, minPower: 71, maxPower: 70 } },
     { rocket: { ...rules.rocket, minPower: 71, maxPower: 70 } },
   ])
     assert.throws(() => checkRules({ ...rules, ...override }))
@@ -45,9 +58,10 @@ function verify(match: Match, players: Player[]) {
     assert(livingUnits.some((p) => p.seat === match.turn.seat && p.unit.number === match.turn.hamster))
 }
 
-// Parcours déterministes avec mouvements partiels, tirs, fins de tour et mort subite.
+// Parcours déterministes avec sauts, mouvements partiels, tirs et mort subite.
 test('64 manches complètes générées, cohérence des collisions et terminaison', () => {
   let turns = 0
+  let jumps = 0
   for (const profile of rules.maps)
     for (let seed = 1; seed <= 16; seed++) {
       const random = new Random(seed * 91)
@@ -58,11 +72,11 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
         ready: true,
         connected: true,
         hamsters: [],
-        inventory: { pistol: null, rocket: 3 },
+        inventory: { pistol: 10, rocket: null, grenade: null },
       }))
       const match = new Match(
         players,
-        { ...rules, suddenDeathMs: 28000 },
+        { ...rules, burrowChance: 30, suddenDeathMs: 28000 },
         { map: profile.size, hamsters: 1 + (seed % 4), spectators: 'public' },
         random,
         0,
@@ -76,23 +90,43 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
         const direction = random.between(0, 1) ? 'left' : 'right'
         const command = { turnId: match.turn.id, commandId: String(turns) }
         try {
-          match.act(
-            player,
-            { ...command, kind: 'move', direction, steps: random.between(1, 8) },
-            (now += 250),
-          )
+          const move: Action = random.between(0, 1)
+            ? { ...command, kind: 'move', direction, steps: random.between(1, 8) }
+            : { ...command, kind: 'jump', direction }
+          const outcome = match.act(player, move, (now += 250))
+          if (move.kind === 'jump') {
+            assert(outcome.effects && !outcome.report.changedRows.length)
+            jumps++
+          }
         } catch (error) {
           assert(error instanceof GameError && error.code === 'BLOCKED')
         }
         verify(match, players)
         if (match.phase === 'playing') {
-          const aim = { ...command, direction, angle: random.between(-70, 70) } as const
+          const aim = {
+            turnId: match.turn.id,
+            commandId: 'shot' + turns,
+            direction,
+            angle: random.between(-70, 70),
+          } as const
+          const choice = random.between(0, player.inventory.pistol > 0 ? 2 : 1)
           const action: Action =
-            player.inventory.rocket && random.between(0, 1)
-              ? { ...aim, kind: 'rocket', power: random.between(10, 100) }
-              : { ...aim, kind: 'pistol' }
+            choice === 2
+              ? { ...aim, kind: 'pistol' }
+              : { ...aim, kind: choice ? 'rocket' : 'grenade', power: random.between(10, 100) }
+          const stock = player.inventory.pistol
           const { effects } = match.act(player, action, (now += 500))
           assert(effects && effects.points.length <= 1024)
+          assert(
+            effects.points.every(
+              ({ x, y }) => x >= 0 && x < profile.width && y >= 0 && y < profile.height,
+            ),
+          )
+          assert.deepEqual(player.inventory, {
+            rocket: null,
+            grenade: null,
+            pistol: action.kind === 'pistol' ? stock - 1 : stock,
+          })
           verify(match, players)
         }
         now = match.due
@@ -105,4 +139,5 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
       else assert(result?.kind === 'winner' && result.seat === survivors[0].seat)
     }
   assert(turns > 1000)
+  assert(jumps > 0)
 })
