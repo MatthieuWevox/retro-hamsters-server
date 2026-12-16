@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Construire un installateur autonome à partir de l’archive de déploiement.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+archive=$(./deploy/package)
+checksum=$(sha256sum "$archive" | cut -d' ' -f1)
+output=${archive%.tar.gz}.sh
+{
+  sed "s/^bundle_sha256=$/bundle_sha256=$checksum/" deploy/install.sh
+  echo '__RETRO_HAMSTERS__'
+  base64 < "$archive"
+} > "$output"
+chmod 700 "$output"
+echo "$output"

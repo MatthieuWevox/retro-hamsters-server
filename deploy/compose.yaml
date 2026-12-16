@@ -1,0 +1,79 @@
+# Surcharge du compose.yaml local. Les chemins partent de la racine du serveur.
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *service
+  redis:
+    <<: *service
+    ports: !reset []
+  api:
+    <<: *service
+    ports: !reset []
+    environment:
+      NODE_ENV: production
+  web:
+    <<: *service
+    build:
+      context: ../retro-hamsters-web
+      secrets: [npm_ca]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [default, front]
+    environment:
+      API_URL: http://api:3100
+      REDIS_HOST: redis
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: 5173
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_interval: 2s
+      start_period: 10s
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [front]
+    environment:
+      # Résoudre la passerelle sur le réseau Docker même si l’hôte utilise un proxy.
+      NO_PROXY: web,localhost,127.0.0.1
+      RH_DOMAIN: ${RH_DOMAIN:?Définir le domaine dans deploy/.env}
+      RH_ALLOWED_IPS: ${RH_ALLOWED_IPS:?Définir les IP autorisées dans deploy/.env}
+    ports:
+      - "${RH_LISTEN:-0.0.0.0}:80:80/tcp"
+      - "${RH_LISTEN:-0.0.0.0}:443:443/tcp"
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+      start_interval: 2s
+      start_period: 10s
+
+networks:
+  default:
+    internal: true
+  front:
+
+volumes:
+  caddy-data:
+  caddy-config:
