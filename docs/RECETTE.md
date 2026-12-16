@@ -1,4 +1,21 @@
-# Recette V1 du 16 décembre 2026
+# Recette du serveur · Arsenal et terriers
+
+## Contrôles sur le protocole 2
+
+- `npm run typecheck`, `npm run build` et les 36 tests de `npm test` réussissent. Les tests couvrent notamment les 10 balles communes, les deux stocks illimités, le refus après épuisement, les rebonds et les collisions des sauts.
+- Le test de sortie couvre les quatre tailles, deux à quatre équipes et un à quatre hamsters par équipe. Sur 18 graines pour chacune de ces 48 configurations, les 864 terriers sont fermés, le sol tient après le tir au plafond et au moins un saut de sortie est possible. Le cas d’un rebord occupé est testé séparément.
+- Un premier projet Compose a démarré avec le catalogue précédent (deux objets). Après arrêt sans suppression des volumes, la mise à jour applique la deuxième migration. PostgreSQL contient les deux migrations, les quatre cartes et les trois objets. Le redémarrage ne duplique pas les données.
+- Un autre projet a démarré depuis un clone Git propre et autonome avec `docker compose up --build -d --wait`, sur les ports hôtes 3110 et 6389 pour isoler les piles de recette. Les volumes étaient vierges. La sonde de disponibilité est passée au vert. Les cinq tests de `npm run test:integration` réussissent sur les deux installations.
+- Le [test de conformité du protocole](https://github.com/MatthieuWevox/retro-hamsters-protocol/blob/db468a00bd7fea62288962a7774654a54f0fc633/checks/live.mjs) est passé en surface et en terrier. Dans les deux cas, les 15 routes, 21 messages et trois canaux sont conformes.
+- Deux navigateurs Chromium indépendants ont joué un duel avec un départ souterrain. Les deux écrans ont affiché la victoire de Léa, avec 20 PV contre 0. La sortie du terrier a également été vérifiée sur l’autre écran et après rechargement.
+
+Pour reproduire le départ en terrier, utiliser la graine et les réglages du [guide](../README.md#organisation-et-choix-v1). Les essais utilisent les services réels sur la même machine. Le matériel étudiant physique reste à tester en salle.
+
+---
+
+# Archive de la recette initiale · Protocole 1
+
+Les résultats, écrans et réserves indiqués ci-dessous décrivent la version antérieure à la mise à jour.
 
 ## Installation autonome
 
