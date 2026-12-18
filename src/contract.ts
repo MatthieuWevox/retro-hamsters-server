@@ -149,6 +149,8 @@ export interface Models {
   Terrain: Terrain
   Settings: Settings
   MapProfile: MapProfile
+  Wave: Wave
+  Physics: Physics
   Rules: Rules
   Hamster: Hamster
   Player: Player
@@ -201,6 +203,22 @@ export interface MapProfile {
   size: MapSize
   width: number
   height: number
+}
+export interface Wave {
+  waveRadius: number
+  push: number
+  lift: number
+}
+export interface Physics {
+  version: 2
+  fallHeights: 4
+  waveMs: number
+  rocket: Wave
+  grenade: Wave
+  fuseMs: number
+  pistol: {
+    recoil: number
+  }
 }
 export interface Rules {
   /**

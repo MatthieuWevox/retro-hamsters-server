@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
-import type { Adapter, Admission, Rules } from '../src/contract.js'
+import type { Adapter, Admission, Physics, Rules } from '../src/contract.js'
 import { Directory, type Channels, type Rights } from '../src/engine/directory.js'
 import type { Broadcast, Room } from '../src/engine/room.js'
 import { GameError } from '../src/engine/support.js'
+
+export const physics: Physics = {
+  version: 2,
+  fallHeights: 4,
+  waveMs: 180,
+  rocket: { waveRadius: 14, push: 10, lift: 5 },
+  grenade: { waveRadius: 11, push: 7, lift: 3 },
+  fuseMs: 3000,
+  pistol: { recoil: 3 },
+}
 
 export const rules: Rules = {
   palette: ['red', 'blue', 'green', 'white', 'black', 'yellow', 'orange'],
@@ -56,7 +66,7 @@ export function code(expected: string) {
 export function fixture(seed = 42, config = rules) {
   let now = 1000000
   const bus = new MemoryChannels()
-  const directory = new Directory(config, { now: () => now }, bus, seed)
+  const directory = new Directory(config, physics, { now: () => now }, bus, seed)
   const adapter = directory.register().adapterToken
   const other = directory.register().adapterToken
   const host = directory.create('Léa', adapter)

@@ -4,7 +4,7 @@ import type { MapProfile, Player, Turn } from '../src/contract.js'
 import { living, Simulation } from '../src/engine/simulation.js'
 import { Random } from '../src/engine/support.js'
 import { generate } from '../src/engine/terrain.js'
-import { fixture, rules } from './fixtures.js'
+import { fixture, rules, physics } from './fixtures.js'
 
 function board(map: MapProfile, seats: number, count: number, seed: number, burrowChance = 100) {
   const players: Player[] = Array.from({ length: seats }, (_, i) => ({
@@ -112,7 +112,7 @@ test('un terrier fermé, un sol intact et une sortie en un saut sur les 48 confi
             deadline: 60000,
             remainingMs: 60000,
           }
-          const sim = new Simulation(ground, players, rules)
+          const sim = new Simulation(ground, players, rules, physics)
           const offset = (seed % 3) - 1
           if (offset)
             sim.apply(
@@ -167,7 +167,7 @@ test('un terrier fermé, un sol intact et une sortie en un saut sur les 48 confi
 test('un hamster sur le rebord bloque ce côté, sans empêcher de repartir de l’autre', () => {
   const { ground, players, buried } = board(rules.maps[0], 2, 1, 5)
   const { unit } = buried[0]
-  const sim = new Simulation(ground, players, rules)
+  const sim = new Simulation(ground, players, rules, physics)
   const turn: Turn = { id: 1, seat: 1, hamster: 1, wind: 0, deadline: 60000, remainingMs: 60000 }
   sim.apply(
     { turnId: 1, commandId: 'r', kind: 'rocket', angle: 90, power: 100, direction: 'right' },
@@ -195,7 +195,7 @@ test('le souffle de sa propre roquette blesse le hamster face aux parois du terr
     const { ground, players, buried } = board(rules.maps[0], 2, 1, 5)
     const { unit, seat } = buried[0]
     const { x, y } = unit
-    const sim = new Simulation(ground, players, rules)
+    const sim = new Simulation(ground, players, rules, physics)
     const { report } = sim.apply(
       { kind: 'rocket', angle: 0, direction, power: 100, turnId: 1, commandId: 'mur' },
       players[seat - 1],
@@ -204,5 +204,10 @@ test('le souffle de sa propre roquette blesse le hamster face aux parois du terr
     assert.deepEqual(report.impact, { x: x + (direction === 'right' ? 5 : -5), y: y - 4 })
     assert.deepEqual(report.damage, [{ seat, hamster: unit.number, cause: 'splash', amount: 47 }])
     assert.equal(unit.hp, 53)
+    const shifted = x + (direction === 'right' ? -1 : 1)
+    assert.equal(unit.x, shifted)
+    assert.deepEqual(report.falls, [
+      { seat, hamster: unit.number, from: { x: shifted, y }, to: { x: shifted, y: y + 2 } },
+    ])
   }
 })

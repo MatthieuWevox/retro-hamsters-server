@@ -39,7 +39,7 @@ Les noms Docker `postgres` et `redis` ne se résolvent qu’à l’intérieur de
 
 ## Intégrer un adaptateur étudiant
 
-**La V1 du jeu utilise désormais le protocole 2.0.** Mettre à jour la passerelle, les clients et les adaptateurs ensemble. Les anciennes commandes HTTP et les enveloppes Redis de version 1 sont incompatibles avec le nouvel inventaire. La [migration du catalogue](db/002_arsenal.sql) s’applique automatiquement sur une installation existante et conserve les volumes. Prévoir le redémarrage entre deux manches.
+**La V1 du jeu utilise désormais le protocole 2.1.** Mettre à jour la passerelle, les clients et les adaptateurs ensemble. Les anciennes commandes HTTP et les enveloppes Redis de version 1 sont incompatibles avec le nouvel inventaire. Les migrations de l’[arsenal](db/002_arsenal.sql) et de la [physique](db/003_physics.sql) s’appliquent automatiquement sur une installation existante et conservent les volumes. Prévoir le redémarrage entre deux manches.
 
 Le [protocole public](https://github.com/MatthieuWevox/retro-hamsters-protocol) fournit OpenAPI, JSON Schema, types, exemples et validateur autonome. Le serveur embarque une copie des modèles compatibles dans [src/protocol.v2.json](src/protocol.v2.json) et [src/contract.ts](src/contract.ts). Aucune génération ni lecture d’un autre répertoire n’a lieu au lancement.
 
@@ -61,6 +61,32 @@ Le réseau de salle est supposé contrôlé. HTTP, WebSocket et Redis utilisent 
 | `RH_NPM_CA` | Aucune autorité supplémentaire | Chemin d’un certificat public PEM pour un proxy TLS local pendant la construction. Le secret de construction BuildKit n’entre pas dans l’image. |
 
 En environnement Cloud équipé, Compose prend `CODEX_PROXY_CERT` comme valeur de repli, puis un fichier vide du dépôt. La vérification TLS npm reste activée. En cas de port occupé, choisir d’autres ports avec les variables ci-dessus et les répercuter dans la passerelle.
+
+## Régler la physique
+
+`GET /api/v2/physics` expose le catalogue chargé au démarrage sans jeton. Il complète `State.rules` sans modifier les messages V2. Dans PostgreSQL, `game_rules.physics` porte les réglages de la [migration 003](db/003_physics.sql). La poussée et la hauteur sont maximales au centre de l’impact. L’effet décroît jusqu’au bord du souffle. Un mur ou un hamster peut bloquer le recul.
+
+| Paramètre | Valeurs admises |
+|---|---|
+| `rocket.waveRadius`, `grenade.waveRadius` | 0 à 32 cellules. Zéro désactive le souffle. Maximum de 19 pour la roquette si les terriers sont activés. |
+| `rocket.push`, `grenade.push` | 0 à 24 cellules de déplacement horizontal maximal |
+| `rocket.lift`, `grenade.lift` | 0 à 12 cellules d’élévation maximale |
+| `pistol.recoil` | 0 à 8 cellules de recul |
+| `fuseMs`, `waveMs` | Mèche de 500 à 6 000 ms et propagation visuelle de 1 à 200 ms |
+| `fallHeights` | Seuil fixé à 4 par le protocole. Les PV par palier dépendent de `rules.fallDamage`. |
+
+Pour limiter uniquement la portée de la roquette à 12 cellules en local, exécuter ces commandes **entre deux parties**. Redémarrer l’API ferme les sessions en mémoire. La valeur initiale se rétablit avec 14.
+
+```sh
+docker compose exec -T postgres psql -U hamsters -d hamsters -v ON_ERROR_STOP=1 <<'SQL'
+UPDATE game_rules
+SET physics = jsonb_set(physics, '{rocket,waveRadius}', '12')
+WHERE version = 1;
+SQL
+docker compose restart api
+docker compose up -d --wait
+curl -fsS http://127.0.0.1:3100/api/v2/physics
+```
 
 ## Compiler et tester
 
@@ -88,17 +114,19 @@ Le développement direct avec `npm run dev` ou `npm run build` puis `npm start` 
 
 Les réglages du [cahier des charges](docs/Retro-Hamsters-V1.md) sont conservés. Une partie démarre avec trois hamsters par équipe par défaut, 100 PV chacun, sur la carte moyenne. Les tailles vont de 160 × 90 à 480 × 270. L’ambiance « Le bureau » est indépendante des cellules solides.
 
-La silhouette de collision occupe 7 × 8 cellules. Une demande de mouvement couvre au plus 8 pas, avec une montée de 3 cellules au maximum. Le vent est un indice de −8 à +8. La marche et le saut conservent le tour. Un saut sur terrain plat couvre 16 cellules et culmine à 16 cellules de hauteur. Les chutes au-delà de 8 cellules retirent 5 PV par tranche complète de 4. La commande `pass` rend la main. Le passage au mode spectateur privé ou un nouveau code privé révoque les anciens observateurs.
+La silhouette de collision occupe 7 × 8 cellules. Une demande de mouvement couvre au plus 8 pas, avec une montée de 3 cellules au maximum. Le vent est un indice de −8 à +8. La marche et le saut conservent le tour. Un saut sur terrain plat couvre 16 cellules et culmine à 16 cellules de hauteur. Une descente de quatre hauteurs de hamster (32 cellules) coûte 5 PV, puis 5 PV par tranche complète de 4 cellules supplémentaires. Seul le dénivelé des pieds compte. Saut, recul, disparition d’un appui et cratère suivent cette même règle. La sortie par le bas élimine le personnage. La commande `pass` rend la main. Le passage au mode spectateur privé ou un nouveau code privé révoque les anciens observateurs.
 
 | Objet | Réserve d’équipe | Dégâts directs | Effets |
 |---|---|---|---|
-| Lance-roquettes, sélection initiale | ∞ | 65 PV | Dévié par le vent. Rayon de 18 cellules et cratère de rayon 11. |
-| Grenade | ∞ | 55 PV | Deux rebonds au maximum, explosion au contact d’un hamster. Rayon de 15 cellules, sol intact. |
-| Pistolet | 10 | 40 PV | Une balle par tir accepté, même en cas de raté. |
+| Lance-roquettes, sélection initiale | ∞ | 65 PV | Vent et explosion à l’impact. Dégâts sur 18 cellules, souffle sur 14, cratère de rayon 11. |
+| Grenade | ∞ | 55 PV | Mèche de 3 s, jusqu’à deux rebonds puis roulage et arrêt. Rayon de dégâts de 15 cellules, souffle sur 11, sol intact. |
+| Pistolet | 10 | 40 PV | Recul de la cible jusqu’à 3 cellules. Une balle par tir accepté, même en cas de raté. |
+
+Une grenade restée sur le plateau publie deux rapports `actionResolved` pendant le même tour. Le premier lance la trajectoire, le deuxième applique les conséquences à la fin de la mèche. Un contact avec une cible pendant le vol ne déclenche pas l’explosion. Hors plateau, le projectile disparaît. Pour une roquette ou une balle, le premier rapport contient déjà les conséquences du tir. Un adaptateur peut appliquer tous les instantanés par révision sans simuler les trajectoires.
 
 La puissance des deux premiers objets varie de 10 à 100. Un terrier fermé réserve 23 cellules libres en hauteur sous le plafond. Depuis la position de départ, une roquette à 90° et à puissance 100 ouvre le toit à 19 cellules du centre du hamster, au-delà du rayon de dégâts de 18 cellules. Les dégâts de proximité s’appliquent à tous, tireur compris, si une paroi trop proche est touchée. Les rebords sont 14 cellules au-dessus des pieds. Au prochain tour du hamster, un saut directionnel lui permet de sortir et il peut encore tirer. Les animations des sauts et des tirs sont facultatives. Les changements de terrain et les positions définitives sont toujours dans l’instantané.
 
-Pour que cette issue reste possible, le profil de terrier fourni exige une silhouette de 7 × 8, un saut de 16 × 16, un cratère de rayon 11 et un rayon de dégâts au plus égal à la distance entre le centre du hamster et le plafond. Le serveur vérifie aussi que le tir vertical à puissance maximale atteint le centre du plafond même par vent maximal. Si le catalogue personnalisé est incompatible, le contrôle au démarrage échoue. Pour utiliser un autre profil, désactiver les terriers avec `BURROW_CHANCE=0`.
+Pour que cette issue reste possible, le profil de terrier fourni exige une silhouette de 7 × 8, un saut de 16 × 16, un cratère de rayon 11 et des rayons de dégâts et de souffle au plus égaux à la distance entre le centre du hamster et le plafond. Le serveur vérifie aussi que le tir vertical à puissance maximale atteint le centre du plafond même par vent maximal. Si le catalogue personnalisé est incompatible, le contrôle au démarrage échoue. Pour utiliser un autre profil, désactiver les terriers avec `BURROW_CHANCE=0`.
 
 Pour reproduire ce cas en local, exécuter `GAME_SEED=5 docker compose up --build` puis choisir une petite carte et un seul hamster par équipe à deux joueurs. Avec la probabilité par défaut, le premier joueur commence sous terre. La graine `2` place le second dans le terrier et `42` donne un duel en surface.
 

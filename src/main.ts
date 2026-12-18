@@ -19,7 +19,7 @@ async function run() {
     connectionTimeoutMillis: 3000,
   })
   pool.on('error', () => console.warn('Connexion au catalogue interrompue.'))
-  const rules = await catalog(pool, env.BURROW_CHANCE)
+  const { rules, physics } = await catalog(pool, env.BURROW_CHANCE)
   const redis = new Redis({
     host: env.REDIS_HOST ?? '127.0.0.1',
     port: Number(env.REDIS_PORT ?? 6379),
@@ -30,7 +30,13 @@ async function run() {
     commandTimeout: 3000,
   })
   const bus = new RedisBus(redis)
-  const directory = new Directory(rules, clock, bus, env.GAME_SEED ? Number(env.GAME_SEED) : undefined)
+  const directory = new Directory(
+    rules,
+    physics,
+    clock,
+    bus,
+    env.GAME_SEED ? Number(env.GAME_SEED) : undefined,
+  )
   const app = await api(
     directory,
     async () => bus.ready && (await pool.query('SELECT 1')).rowCount === 1,

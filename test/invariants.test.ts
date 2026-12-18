@@ -4,8 +4,8 @@ import type { Action, Player } from '../src/contract.js'
 import { Match } from '../src/engine/match.js'
 import { living } from '../src/engine/simulation.js'
 import { GameError, Random } from '../src/engine/support.js'
-import { checkRules } from '../src/infra/catalog.js'
-import { rules } from './fixtures.js'
+import { checkRules, checkPhysics } from '../src/infra/catalog.js'
+import { rules, physics } from './fixtures.js'
 
 test('validation du catalogue avant ouverture de l’API', () => {
   checkRules(rules)
@@ -86,6 +86,7 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
       const match = new Match(
         players,
         { ...rules, burrowChance: 30, suddenDeathMs: 28000 },
+        physics,
         { map: profile.size, hamsters: 1 + (seed % 4), spectators: 'public' },
         random,
         0,
@@ -138,8 +139,11 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
           })
           verify(match, players)
         }
-        now = match.due
-        match.next(now)
+        do {
+          now = match.due
+          match.next(now)
+          verify(match, players)
+        } while (match.phase === 'resolving')
       }
       const survivors = players.filter((p) => p.hamsters.some((h) => h.hp))
       assert(survivors.length <= 1)
@@ -149,4 +153,17 @@ test('64 manches complètes générées, cohérence des collisions et terminaiso
     }
   assert(turns > 1000)
   assert(jumps > 0)
+})
+
+test('les paramètres de physique respectent le contrat et la hauteur libre du terrier', () => {
+  const burrows = { ...rules, burrowChance: 100 }
+  checkPhysics(physics, burrows)
+  for (const config of [
+    { fuseMs: 499 },
+    { fuseMs: 6001 },
+    { fallHeights: 3 },
+    { pistol: { recoil: -1 } },
+    { rocket: { ...physics.rocket, waveRadius: 20 } },
+  ])
+    assert.throws(() => checkPhysics({ ...physics, ...config }, burrows))
 })

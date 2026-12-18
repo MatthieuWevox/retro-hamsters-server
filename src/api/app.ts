@@ -76,6 +76,7 @@ export async function api(directory: Directory, health: () => Promise<boolean>) 
   // Plusieurs machines partagent l'IP de leur passerelle. Distinguer les compteurs
   // des sondes, des contrôles d'accès, de la présence et des commandes de jeu.
   const limited = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } })
+  app.get('/api/v2/physics', async () => directory.physics)
   app.get('/health/live', { config: limited(120) }, async () => ({ ok: true }))
   app.get('/health/ready', { config: limited(120) }, async (_, reply) => {
     const ok = await health().catch(() => false)

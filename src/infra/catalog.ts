@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { Ajv } from 'ajv'
 import protocol from '../protocol.v2.json' with { type: 'json' }
-import { supportsBurrows } from '../engine/terrain.js'
+import { roofDistance, supportsBurrows } from '../engine/terrain.js'
 import type { Pool } from 'pg'
-import type { Rules } from '../contract.js'
+import type { Physics, Rules } from '../contract.js'
 
-const matchesContract = new Ajv({ strict: true })
-  .addSchema(protocol)
-  .compile<Rules>({ $ref: protocol.$id + '#/definitions/Rules' })
+const ajv = new Ajv({ strict: true }).addSchema(protocol)
+const matchesPhysics = ajv.compile<Physics>({ $ref: protocol.$id + '#/definitions/Physics' })
+const matchesContract = ajv.compile<Rules>({ $ref: protocol.$id + '#/definitions/Rules' })
 
 // Lancer uniquement si les quatre profils peuvent accueillir le maximum de seize sprites.
 export function checkRules(value: unknown): asserts value is Rules {
@@ -25,9 +25,17 @@ export function checkRules(value: unknown): asserts value is Rules {
     throw new Error('Géométrie ou dégâts incompatibles avec les terriers.')
 }
 
-const migrations = ['001_catalog.sql', '002_arsenal.sql']
+const migrations = ['001_catalog.sql', '002_arsenal.sql', '003_physics.sql']
 
-export async function catalog(pool: Pool, burrowChance?: string): Promise<Rules> {
+export function checkPhysics(physics: unknown, rules: Rules): asserts physics is Physics {
+  if (
+    !matchesPhysics(physics) ||
+    (rules.burrowChance > 0 && physics.rocket.waveRadius > roofDistance(rules))
+  )
+    throw new Error('Physique invalide ou incompatible avec les terriers.')
+}
+
+export async function catalog(pool: Pool, burrowChance?: string) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -40,21 +48,24 @@ export async function catalog(pool: Pool, burrowChance?: string): Promise<Rules>
       await client.query(await readFile(new URL('../../db/' + path, import.meta.url), 'utf8'))
       await client.query('INSERT INTO migrations VALUES ($1)', [version])
     }
-    const rules = await client.query('SELECT config FROM game_rules WHERE version=1')
+    const rules = await client.query('SELECT config, physics FROM game_rules WHERE version=1')
     const items = await client.query('SELECT kind,config FROM items')
     const maps = await client.query('SELECT size,width,height FROM maps ORDER BY width')
-    const result = {
+    const config = {
       ...rules.rows[0].config,
       ...Object.fromEntries(items.rows.map((r) => [r.kind, r.config])),
       maps: maps.rows,
     }
     if (burrowChance) {
       if (!/^\d{1,3}$/.test(burrowChance)) throw new Error('BURROW_CHANCE invalide.')
-      result.burrowChance = Number(burrowChance)
+      config.burrowChance = Number(burrowChance)
     }
+    const result: unknown = config
     checkRules(result)
+    const physics: unknown = rules.rows[0].physics
+    checkPhysics(physics, result)
     await client.query('COMMIT')
-    return result
+    return { rules: result, physics }
   } catch (error) {
     await client.query('ROLLBACK')
     throw error
