@@ -1,5 +1,7 @@
 import type {
   Action,
+  ActionReport,
+  Physics,
   Damage,
   Fall,
   GameEvent,
@@ -16,6 +18,7 @@ import { requireThat, type Random } from './support.js'
 
 export interface Change {
   type: GameEvent['type']
+  action?: ActionReport
   attrition?: Damage[]
   falls?: Fall[]
 }
@@ -26,6 +29,7 @@ export class Match {
   private readonly last = new Map<number, number>()
   private playedMs = 0
   private countingSince: number | null
+  private grenade?: { due: number; detonate: () => ActionReport }
   private resolutionUntil: number | null = null
   private result: Result | null = null
   phase: Exclude<Phase, 'lobby'> = 'playing'
@@ -34,6 +38,7 @@ export class Match {
   constructor(
     private players: Player[],
     private rules: Rules,
+    private physics: Physics,
     settings: Settings,
     private random: Random,
     now: number,
@@ -57,7 +62,7 @@ export class Match {
   }
 
   get due() {
-    return this.turn.deadline ?? this.resolutionUntil ?? Infinity
+    return this.grenade?.due ?? this.turn.deadline ?? this.resolutionUntil ?? Infinity
   }
 
   state(now: number) {
@@ -99,6 +104,11 @@ export class Match {
   }
 
   next(now: number): Change {
+    if (this.grenade) {
+      const { detonate } = this.grenade
+      this.grenade = undefined
+      return { type: 'actionResolved', action: detonate() }
+    }
     this.resolutionUntil = null
     if (this.complete(now)) return { type: 'finished' }
     const losses: Pick<Change, 'attrition' | 'falls'> = {}
@@ -108,7 +118,10 @@ export class Match {
       for (const piece of living(this.players))
         hurt(piece, this.rules.suddenDeathDamage, 'suddenDeath', attrition)
       // Un hamster éliminé peut avoir servi de support à un autre.
-      new Simulation(this.ground, this.players, this.rules).settleAll({ damage: attrition, falls })
+      new Simulation(this.ground, this.players, this.rules, this.physics).settleAll({
+        damage: attrition,
+        falls,
+      })
       losses.attrition = attrition
       if (falls.length) losses.falls = falls
       if (this.complete(now)) return { type: 'finished', ...losses }
@@ -143,11 +156,14 @@ export class Match {
     requireThat(this.phase === 'playing', 409, 'WRONG_PHASE', 'Le tour est fermé.')
     requireThat(this.turn.id === action.turnId, 409, 'STALE_TURN', 'Le tour a changé.')
     requireThat(player.seat === this.turn.seat, 403, 'NOT_YOUR_TURN', 'Ce n’est pas ton tour.')
-    const outcome = new Simulation(this.ground, this.players, this.rules).apply(
+    const outcome = new Simulation(this.ground, this.players, this.rules, this.physics).apply(
       action,
       player,
       this.turn,
     )
+    if (outcome.detonate) {
+      this.grenade = { due: now + this.physics.fuseMs, detonate: outcome.detonate }
+    }
     if (outcome.endsTurn) {
       this.turn.remainingMs = Math.max(0, this.turn.deadline! - now)
       this.turn.deadline = null

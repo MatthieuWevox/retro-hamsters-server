@@ -6,7 +6,7 @@ import { Ajv } from 'ajv'
 import { Redis } from 'ioredis'
 import type { Adapter, Admission, Models, GameEvent, FxEvent, SocialEvent } from '../src/contract.js'
 import protocol from '../src/protocol.v2.json' with { type: 'json' }
-import { rules } from './fixtures.js'
+import { physics, rules } from './fixtures.js'
 
 const base = process.env.API_URL ?? 'http://127.0.0.1:' + (process.env.RH_API_PORT ?? 3100)
 const ajv = new Ajv({ strict: true, allErrors: true })
@@ -117,13 +117,14 @@ async function observe(t: TestContext, a: Adapter, host: Admission) {
 test('Compose · santé, migration PostgreSQL et règles effectivement publiées', async () => {
   assert.equal((await fetch(base + '/health/ready')).status, 200)
   const sql =
-    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version IN (1,2))'
+    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version IN (1,2,3))'
   const rows = execFileSync(
     'docker',
     ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'hamsters', '-d', 'hamsters', '-tAc', sql],
     { encoding: 'utf8' },
   )
-  assert.equal(rows.trim(), '4|3|1|2')
+  assert.equal(rows.trim(), '4|3|1|3')
+  assert.deepEqual(await send('Physics', 200, 'physics', { method: 'GET' }), physics)
   const host = await create(await adapter())
   assert.deepEqual((await state(host)).rules, {
     ...rules,

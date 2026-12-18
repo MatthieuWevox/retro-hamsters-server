@@ -1,6 +1,14 @@
-# Recette du serveur · Arsenal et terriers
+# Recette du serveur · Physique, arsenal et terriers
 
-## Contrôles sur le protocole 2
+## Physique du protocole 2.1
+
+- Les 44 tests du serveur passent avec le typage et la compilation. Les cas déterministes couvrent les projections simultanées, le souffle désactivé, le recul arrêté par un mur ou un hamster et la chute dans un puits après destruction de son plafond. À 31, 32, 35 et 36 cellules, les pertes sont respectivement de 0, 5, 5 et 10 PV.
+- L’horloge contrôlée vérifie les PV à 2 999 ms et à 3 000 ms, une détonation unique après reprise, et une victoire après le départ du lanceur. La simulation aléatoire déterministe vérifie les collisions et la terminaison sur 64 manches.
+- Les cinq tests d’intégration sur Docker Compose et les deux tests de configuration du déploiement passent. Une base de test préparée avec les migrations 001 et 002 et une valeur personnalisée de dégâts a été migrée sans perdre ce réglage. Deux relectures du catalogue ont confirmé la persistance du rayon et de la mèche personnalisés.
+- Le contrôle du protocole couvre 16 routes, 22 messages et les trois canaux Redis. Le tir latéral dans le terrier coûte 47 PV, décale le tireur d’une cellule puis le laisse tomber de deux cellules. Un tir vertical à pleine puissance reste sans danger.
+- Deux processus Chromium ont joué le duel de la petite carte avec `GAME_SEED=5`. Les deux ont affiché la victoire de Léa, à 20 PV contre 0. Le premier tir au pistolet a fait reculer Hugo de trois cellules avant sa marche.
+
+## Historique des contrôles du protocole 2.0
 
 - `npm run typecheck`, `npm run build` et les 37 tests de `npm test` réussissent. Les tests couvrent notamment les 10 balles communes, les deux stocks illimités, le refus après épuisement, les rebonds et les collisions des sauts.
 - Le test de sortie couvre les quatre tailles, deux à quatre équipes et un à quatre hamsters par équipe. Sur 18 graines pour chacune de ces 48 configurations, les 864 terriers sont fermés et réservent 23 cellules de hauteur. Le tir au plafond à 90° et à pleine puissance laisse le sol intact. Le hamster conserve ses 100 PV et atteint la surface en un saut. Le cas d’un rebord occupé est testé séparément.

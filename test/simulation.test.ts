@@ -5,7 +5,7 @@ import { Match } from '../src/engine/match.js'
 import { generate, Ground } from '../src/engine/terrain.js'
 import { Random } from '../src/engine/support.js'
 import { Simulation } from '../src/engine/simulation.js'
-import { rules, code } from './fixtures.js'
+import { rules, code, physics } from './fixtures.js'
 
 function teams(count = 2): Player[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -23,7 +23,7 @@ const turn: Turn = { id: 1, seat: 1, hamster: 1, wind: 0, deadline: 60000, remai
 const ids = { commandId: 'test', turnId: 1 }
 const occupied = (t: Terrain, x: number, y: number) =>
   t.rows[y].some(([start, len]) => x >= start && x < start + len)
-function flat(y = 45) {
+function flat(y = 45, config = physics, catalogue = rules) {
   const ground = new Ground(160, 90)
   ground.fill(Array(160).fill(y))
   const players = teams()
@@ -34,7 +34,7 @@ function flat(y = 45) {
     players,
     unit: players[0].hamsters[0],
     act: (a: Action, wind = 0) =>
-      new Simulation(ground, players, rules).apply(a, players[0], { ...turn, wind }),
+      new Simulation(ground, players, catalogue, config).apply(a, players[0], { ...turn, wind }),
   }
 }
 test('quatre tailles, 2–4 équipes de 1–4 hamsters, 18 graines, aucun départ dans le vide ou en collision', () => {
@@ -89,7 +89,7 @@ test('géométrie reproductible, segments non contigus et ancien instantané int
 })
 test('rotation 1, 2, 3, 1, saut du numéro 2, puis le dernier numéro subsiste', () => {
   const players = teams()
-  const match = new Match(players, rules, settings, new Random(48), 0)
+  const match = new Match(players, rules, physics, settings, new Random(48), 0)
   const cycle = () => {
     match.next(match.due)
     match.next(match.due)
@@ -104,7 +104,7 @@ test('rotation 1, 2, 3, 1, saut du numéro 2, puis le dernier numéro subsiste',
 })
 test('dix balles partagées entre trois hamsters, roquettes et grenades encore illimitées après épuisement', () => {
   const players = teams()
-  const match = new Match(players, rules, settings, new Random(17), 0)
+  const match = new Match(players, rules, physics, settings, new Random(17), 0)
   // Tous les tirs sortent du plateau. Les ratés consomment aussi une balle.
   const shoot = (kind: 'pistol' | 'rocket' | 'grenade') => {
     const aim = {
@@ -156,38 +156,123 @@ test('le vent dévie seulement la roquette. Les dégâts et la trajectoire sont 
   assert.throws(() => act({ ...rocket, kind: 'grenade', power: 9 }), code('INVALID_REQUEST'))
   assert.deepEqual(players[0].inventory, { pistol: 9, rocket: null, grenade: null })
 })
-test('deux rebonds de grenade puis explosion, sans effet du vent ni déformation du terrain', () => {
-  const grenade: Action = { ...ids, kind: 'grenade', angle: 20, direction: 'right', power: 35 }
-  const { act, ground } = flat()
+const grenade = { ...ids, kind: 'grenade', angle: 20, direction: 'right', power: 35 } as const
+const rocket = { ...ids, kind: 'rocket', angle: 0, direction: 'right', power: 100 } as const
+const bullet = { ...ids, kind: 'pistol', angle: 0, direction: 'right' } as const
+
+test('grenade sans vent, deux rebonds puis roulage et repos jusqu’à expiration de la mèche', () => {
+  const { act, ground, players } = flat()
   const before = ground.terrain()
-  const result = act(grenade, 8)
-  assert.deepEqual(result, flat().act(grenade, -8))
-  const { report, effects } = result
-  assert(effects && report.impact)
-  const touches = effects.points.filter(({ y }, i, points) => y === 45 && points[i - 1].y < 45)
-  assert.equal(touches.length, 3)
-  assert.deepEqual(touches.at(-1), report.impact)
-  assert.deepEqual(report.changedRows, [])
+  const target = players[1].hamsters[0]
+  target.x = 78
+  const { report, effects, detonate } = act(grenade, 8)
+  assert(effects && detonate)
+  assert.deepEqual(effects, flat().act(grenade, -8).effects)
+  assert.equal(effects.durationMs, physics.fuseMs)
+  const touches = effects.points.filter(({ y }) => y === 45)
+  assert.equal(touches.length, 2)
+  const end = effects.points.at(-1)!
+  assert(end.x > touches[1].x && end.y === 44)
+  assert(effects.points.slice(-50).every((p) => p.x === end.x && p.y === end.y))
+  assert.equal(target.hp, 100)
+  const blast = detonate()
+  assert.equal(report.impact, null)
+  assert.deepEqual(report.damage, [])
+  assert.deepEqual(blast.impact, end)
+  assert.equal(blast.damage[0].cause, 'splash')
+  assert(target.x > 78 && target.hp < 100)
+  assert.deepEqual(blast.changedRows, [])
   assert.deepEqual(ground.terrain(), before)
-  // Un hamster à côté du dernier contact est blessé par l’explosion même sans impact direct.
-  const nearby = flat()
-  nearby.players[1].hamsters[0].x = report.impact.x + 7
-  const splash = nearby.act(grenade).report
-  assert.deepEqual(splash.impact, report.impact)
-  assert.equal(splash.damage[0].cause, 'splash')
-  assert.equal(splash.damage[0].seat, 2)
-  assert(splash.damage[0].amount > 0 && splash.damage[0].amount < rules.grenade.damage)
 })
-test('la grenade explose dès le contact direct avec un personnage', () => {
+
+test('la grenade peut revenir sur le tireur après avoir rebondi sur un adversaire indemne', () => {
   const { act, players } = flat()
   const target = players[1].hamsters[0]
   target.x = 56
-  const { report, effects } = act({ ...ids, kind: 'grenade', angle: 0, direction: 'right', power: 100 })
-  assert.equal(report.impact?.x, target.x - 3)
-  assert(effects?.points.every(({ y }) => y < 45))
-  assert.deepEqual(report.damage[0], { seat: 2, hamster: 1, cause: 'hit', amount: rules.grenade.damage })
-  assert.deepEqual(report.changedRows, [])
+  const { effects, detonate } = act({ ...grenade, angle: 0, power: 100 })
+  assert(effects?.points.some((p) => p.x === 53))
+  assert(detonate)
+  const blast = detonate()
+  assert.equal(target.hp, 100)
+  assert.deepEqual(blast.damage, [{ seat: 1, hamster: 1, cause: 'hit', amount: rules.grenade.damage }])
 })
+
+test('mèche réglable, aucun rebond obligatoire et sortie de carte sans explosion', () => {
+  const { act } = flat(
+    45,
+    { ...physics, fuseMs: 500 },
+    { ...rules, grenade: { ...rules.grenade, bounces: 0 } },
+  )
+  const low = act({ ...grenade, angle: -60, power: 10 })
+  assert.equal(low.effects?.durationMs, 500)
+  assert(low.detonate?.().impact)
+  const out = flat().act({ ...grenade, angle: 90, power: 100 })
+  assert(!out.detonate && out.effects && out.effects.durationMs < physics.fuseMs)
+  assert.equal(out.report.impact, null)
+})
+
+test('souffle immédiat de la roquette, atténué, bidirectionnel et indépendant des dégâts', () => {
+  for (const radius of [14, 0]) {
+    const { unit, players, act } = flat(45, {
+      ...physics,
+      rocket: { ...physics.rocket, waveRadius: radius },
+    })
+    const target = players[1].hamsters[0]
+    target.x = 45
+    const { report, detonate } = act(rocket)
+    assert(!detonate && report.impact && report.changedRows.length)
+    assert.deepEqual([unit.hp, target.hp], [71, 35])
+    assert.deepEqual([unit.x, target.x], radius ? [29, 53] : [32, 45])
+  }
+  const { unit, players, act } = flat()
+  players[1].hamsters[0].x = 52
+  act(rocket)
+  assert(unit.hp < 100 && unit.x === 32)
+})
+
+test('le pistolet ne repousse que la victime, sans franchir une paroi ou un voisin', () => {
+  for (const barrier of ['none', 'wall', 'hamster', 'disabled']) {
+    const { players, ground, act, unit } = flat(
+      45,
+      barrier === 'disabled' ? { ...physics, pistol: { recoil: 0 } } : physics,
+    )
+    const target = players[1].hamsters[0]
+    target.x = 52
+    if (barrier === 'wall') ground.fill(Array.from({ length: 160 }, (_, x) => (x === 57 ? 25 : 45)))
+    if (barrier === 'hamster') players[1].hamsters.push({ ...target, number: 2, x: 60 })
+    const { report } = act(bullet)
+    assert.equal(report.damage.length, 1)
+    assert.equal(target.x, barrier === 'none' ? 55 : barrier === 'disabled' ? 52 : 53)
+    assert.equal(unit.x, 32)
+  }
+})
+
+test('la perte d’appui après un recul ou la destruction d’un pont applique aussi les dégâts de chute', () => {
+  const cliff = flat()
+  cliff.players[1].hamsters[0].x = 52
+  cliff.ground.fill(Array.from({ length: 160 }, (_, x) => (x >= 51 && x < 80 ? 77 : 45)))
+  const hit = cliff.act(bullet).report
+  assert.deepEqual(
+    hit.damage.map((d) => [d.cause, d.amount]),
+    [
+      ['hit', 40],
+      ['fall', 5],
+    ],
+  )
+  assert.equal(cliff.players[1].hamsters[0].hp, 55)
+  const bridge = flat()
+  bridge.ground.dig(32, 62, 15)
+  const shot = bridge.act({ ...rocket, angle: -90 }).report
+  assert.equal(bridge.unit.y, 76)
+  assert.deepEqual(
+    shot.damage.map((d) => [d.cause, d.amount]),
+    [
+      ['splash', 47],
+      ['fall', 5],
+    ],
+  )
+})
+
 test('un saut sur sol plat ne consomme ni le tour ni les munitions et publie le trajet des pieds', () => {
   for (const direction of ['left', 'right'] as const) {
     const { unit, act, ground, players } = flat()
@@ -225,7 +310,9 @@ test('le saut franchit une marche haute mais ne traverse jamais un mur', () => {
 test('le sommet du saut n’entre pas dans le calcul des dégâts de chute', () => {
   for (const [descent, hp] of [
     [8, 100],
-    [12, 95],
+    [31, 100],
+    [32, 95],
+    [36, 90],
     [45, 0],
   ]) {
     const { unit, act, ground } = flat()
@@ -250,9 +337,10 @@ test('chutes et sortie par le bas, les demi-hauteurs incomplètes sont ignorées
   for (const [delta, health] of [
     [8, 100],
     [11, 100],
-    [12, 95],
-    [15, 95],
-    [16, 90],
+    [31, 100],
+    [32, 95],
+    [35, 95],
+    [36, 90],
     [45, 0],
   ]) {
     const { unit, act, ground } = flat()
@@ -266,7 +354,7 @@ test('chutes et sortie par le bas, les demi-hauteurs incomplètes sont ignorées
 })
 test('dernière équipe après mort subite et tour fermé avant attribution', () => {
   const players = teams()
-  const match = new Match(players, rules, { ...settings, hamsters: 1 }, new Random(99), 0)
+  const match = new Match(players, rules, physics, { ...settings, hamsters: 1 }, new Random(99), 0)
   players[0].hamsters[0].hp = 5
   const result = match.next(1800000)
   assert.equal(result.type, 'finished')
@@ -276,7 +364,7 @@ test('dernière équipe après mort subite et tour fermé avant attribution', ()
 })
 test('mort subite simultanée, chute des survivants privés de support avant le résultat', () => {
   const players = teams()
-  const match = new Match(players, rules, { ...settings, hamsters: 1 }, new Random(82), 0)
+  const match = new Match(players, rules, physics, { ...settings, hamsters: 1 }, new Random(82), 0)
   match.ground.fill(Array(160).fill(50))
   players[0].hamsters = [{ number: 1, x: 40, y: 49, hp: 5 }]
   players[1].hamsters = [{ number: 1, x: 40, y: 41, hp: 100 }]

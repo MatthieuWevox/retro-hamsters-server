@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import type {
   Ack,
   Access,
-  ActionReport,
   Action,
   ActionAck,
   Admission,
@@ -12,6 +11,7 @@ import type {
   GameEvent,
   Join,
   Offer,
+  Physics,
   Player,
   Rules,
   Settings,
@@ -54,6 +54,7 @@ export class Room {
   constructor(
     readonly gameId: string,
     private rules: Rules,
+    private physics: Physics,
     private random: Random,
     private notify: Observer,
   ) {}
@@ -85,13 +86,18 @@ export class Room {
       }),
     }
   }
-  private change(now: number, change: Change, action?: ActionReport, fx?: Effects) {
+  private change(now: number, change: Change, fx?: Effects) {
     this.revision++
     if (fx) this.notify(this, { ...this.envelope(), type: 'trajectory', ...fx })
     this.notify(this, {
       ...this.envelope(),
       type: change.type,
-      data: { state: this.snapshot(now), action, attrition: change.attrition, falls: change.falls },
+      data: {
+        state: this.snapshot(now),
+        action: change.action,
+        attrition: change.attrition,
+        falls: change.falls,
+      },
     })
     return this.ack(now)
   }
@@ -276,7 +282,7 @@ export class Room {
       'NOT_READY',
       'Il faut au moins deux joueurs et tout le monde doit être prêt.',
     )
-    this.match = new Match(this.players, this.rules, this.settings, this.random, now)
+    this.match = new Match(this.players, this.rules, this.physics, this.settings, this.random, now)
     return this.change(now, { type: 'started' })
   }
   act(key: string, action: Action, now: number): ActionAck {
@@ -297,7 +303,7 @@ export class Room {
     try {
       requireThat(this.match, 409, 'WRONG_PHASE', 'La partie n’a pas commencé.')
       const { report, effects } = this.match.act(player, action, now)
-      const result = this.change(now, { type: 'actionResolved' }, report, effects)
+      const result = this.change(now, { type: 'actionResolved', action: report }, effects)
       const ack = { ...result, commandId: action.commandId, turnId: action.turnId }
       session.commands.set(action.commandId, { signature, result: ack })
       return ack

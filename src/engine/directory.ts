@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Adapter, Rules } from '../contract.js'
+import type { Adapter, Physics, Rules } from '../contract.js'
 import { type Broadcast, Room } from './room.js'
 import { type Clock, digits, Random, requireThat, token } from './support.js'
 
@@ -20,6 +20,7 @@ export class Directory {
 
   constructor(
     private rules: Rules,
+    readonly physics: Physics,
     private clock: Clock,
     private bus: Channels,
     private seed?: number,
@@ -67,7 +68,7 @@ export class Directory {
     requireThat(this.rooms.size < 500, 429, 'BUSY', 'Trop de parties ouvertes.')
     let id = digits(6)
     while (this.rooms.has(id)) id = digits(6)
-    const room = new Room(id, this.rules, new Random(this.seed), this.notify)
+    const room = new Room(id, this.rules, this.physics, new Random(this.seed), this.notify)
     const admission = room.create(name, this.adapter(adapter), this.clock.now())
     this.rooms.set(id, room)
     return admission

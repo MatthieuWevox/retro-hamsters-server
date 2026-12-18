@@ -6,6 +6,10 @@ import type { Random } from './support.js'
 // la voûte dépasse le plateau pour éloigner l'impact du centre du personnage.
 const chamber = { height: 23, depth: 14, roof: 2, radius: 4, ledge: 16, spacing: 22 }
 
+export function roofDistance({ height }: Rules) {
+  return chamber.height - Math.floor(height / 2)
+}
+
 export function supportsBurrows(rules: Rules) {
   const { rocket, width, height, jumpHeight, jumpDistance } = rules
   if (
@@ -14,7 +18,7 @@ export function supportsBurrows(rules: Rules) {
     rocket.crater !== 11 ||
     jumpHeight !== chamber.ledge ||
     jumpDistance !== chamber.ledge ||
-    chamber.height - Math.floor(height / 2) < rocket.radius
+    roofDistance(rules) < rocket.radius
   )
     return false
 

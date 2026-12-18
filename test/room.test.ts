@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Action } from '../src/contract.js'
-import { code, fixture, rules } from './fixtures.js'
+import { code, fixture, physics, rules } from './fixtures.js'
 
 test('lobby à quatre, noms normalisés, mot de passe, couleurs et transfert dans l’ordre d’arrivée', () => {
   const { call, host, password, adapter, other, directory, state, bus } = fixture()
@@ -243,7 +243,7 @@ test('reprise par Hugo de la place de Léa, compteurs, terrain, tour et inventai
   call((r, t) =>
     r.act(
       guest.token,
-      { kind: 'rocket', direction: 'left', angle: 27, power: 31, turnId: 4, commandId: 'r' },
+      { kind: 'rocket', direction: 'left', angle: 25, power: 29, turnId: 4, commandId: 'r' },
       t,
     ),
   )
@@ -358,4 +358,60 @@ test('une répétition de reprise ne réinitialise pas le délai d’absence', (
   advance(1000, guest)
   assert.equal(state(guest).phase, 'paused')
   assert.throws(() => renew(), code('SESSION_INVALID'))
+})
+
+test('aucune anticipation ni double détonation malgré une reprise pendant la mèche', () => {
+  const { play, host, call, advance, state, bus, other } = fixture()
+  const guest = play()
+  const input = {
+    kind: 'grenade',
+    turnId: 1,
+    commandId: 'fuse',
+    angle: -90,
+    power: 10,
+    direction: 'right',
+  } as const
+  const receipt = call((r, t) => r.act(host.token, input, t))
+  const launch = state()
+  assert.equal(launch.resolutionUntil, launch.serverTime + physics.fuseMs + 580)
+  const resumed = call((r, t) => r.resume(host.token, other, t))
+  advance(physics.fuseMs - 1, resumed, guest)
+  const before = state(guest)
+  assert.deepEqual(before.players, launch.players)
+  assert.equal(before.phase, 'resolving')
+  advance(1, resumed, guest)
+  const after = state(resumed)
+  assert.equal(after.revision, before.revision + 1)
+  assert.equal(after.phase, 'resolving')
+  assert(after.players[0].hamsters[0].hp < 100)
+  assert.deepEqual(
+    call((r, t) => r.act(resumed.token, input, t)),
+    receipt,
+  )
+  assert.deepEqual(state(guest), after)
+  advance(580, resumed, guest)
+  assert.equal(state(guest).turn?.seat, 2)
+  assert.equal(bus.history.filter((e) => e.type === 'trajectory').length, 1)
+  assert.equal(bus.history.filter((e) => e.type === 'actionResolved').length, 2)
+})
+
+test('une grenade mortelle termine la partie après la détonation même si le tireur part', () => {
+  const { host, play, advance, state, call, bus } = fixture(42, { ...rules, hp: 30 })
+  const guest = play()
+  call((r, t) =>
+    r.act(
+      host.token,
+      { kind: 'grenade', direction: 'left', power: 10, angle: -90, commandId: 'finale', turnId: 1 },
+      t,
+    ),
+  )
+  call((r, t) => r.leave(host.token, t))
+  advance(physics.fuseMs - 1, guest)
+  assert.equal(state(guest).players[0].hamsters[0].hp, 30)
+  advance(1, guest)
+  assert.equal(state(guest).players[0].hamsters[0].hp, 0)
+  assert.equal(state(guest).result, null)
+  advance(580, guest)
+  assert.deepEqual(state(guest).result, { kind: 'winner', seat: 2, name: guest.name })
+  assert.equal(bus.history.filter((e) => e.type === 'finished').length, 1)
 })

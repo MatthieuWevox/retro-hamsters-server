@@ -13,3 +13,7 @@ Lire [le cahier des charges](docs/Retro-Hamsters-V1.md) et [la consigne de déve
 ## Validation
 
 Documenter compilation, installation et tests dans le README. Tester les règles avec horloge contrôlée, l’intégration HTTP/Redis/PostgreSQL et la conformité au contrat public. Exécuter la recette de la section 8 avec le client web. Fournir les résultats réels, la procédure LAN et les limites restantes. Ne pas recopier le cahier des charges privé dans le dépôt public.
+
+## Livraison coordonnée
+
+Pour chaque évolution de Retro Hamsters, mettre à jour ensemble le serveur, le protocole et le client web. Vérifier la concordance des schémas et des types, exécuter les tests des trois dépôts et jouer un duel réel jusqu’au résultat. Après validation, fusionner les branches de travail sur `main` via des demandes de fusion dans les trois dépôts.
