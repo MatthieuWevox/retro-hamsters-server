@@ -371,19 +371,23 @@ test('aucune anticipation ni double détonation malgré une reprise pendant la m
     power: 10,
     direction: 'right',
   } as const
+  const initial = state()
   const receipt = call((r, t) => r.act(host.token, input, t))
   const launch = state()
+  assert.deepEqual(launch.terrain, initial.terrain)
   assert.equal(launch.resolutionUntil, launch.serverTime + physics.fuseMs + 580)
   const resumed = call((r, t) => r.resume(host.token, other, t))
   advance(physics.fuseMs - 1, resumed, guest)
   const before = state(guest)
   assert.deepEqual(before.players, launch.players)
+  assert.deepEqual(before.terrain, initial.terrain)
   assert.equal(before.phase, 'resolving')
   advance(1, resumed, guest)
   const after = state(resumed)
   assert.equal(after.revision, before.revision + 1)
   assert.equal(after.phase, 'resolving')
   assert(after.players[0].hamsters[0].hp < 100)
+  assert.notDeepEqual(after.terrain, initial.terrain)
   assert.deepEqual(
     call((r, t) => r.act(resumed.token, input, t)),
     receipt,
@@ -391,6 +395,7 @@ test('aucune anticipation ni double détonation malgré une reprise pendant la m
   assert.deepEqual(state(guest), after)
   advance(580, resumed, guest)
   assert.equal(state(guest).turn?.seat, 2)
+  assert.deepEqual(state(guest).terrain, after.terrain)
   assert.equal(bus.history.filter((e) => e.type === 'trajectory').length, 1)
   assert.equal(bus.history.filter((e) => e.type === 'actionResolved').length, 2)
 })

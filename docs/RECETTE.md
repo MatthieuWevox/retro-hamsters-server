@@ -1,5 +1,12 @@
 # Recette du serveur · Physique, arsenal et terriers
 
+## Cratères de grenade · Protocole 2.2
+
+- Les 47 tests du serveur passent avec le typage et la compilation. Sur un sol plat, le test vérifie chaque cellule du cratère autour de la position finale après rebonds et roulage. Une explosion en altitude hors de portée du sol et une sortie de carte laissent le terrain intact.
+- Le terrain reste identique jusqu’à 2 999 ms. À 3 000 ms, une seule détonation le modifie, même après une reprise et une répétition de la commande. Dans le test du plancher percé, souffle désactivé, le tireur perd 41 PV à l’explosion et 10 PV en tombant de 37 cellules.
+- Les six tests d’intégration passent sur PostgreSQL, Redis et l’API lancés avec Docker Compose. Les lignes modifiées du rapport Redis correspondent à la différence entre les états HTTP. Le test du protocole couvre 16 routes et 22 messages sur trois canaux.
+- Deux navigateurs ont joué une manche avec des grenades lancées aux pieds du tireur sur la petite carte, graine 5. Les deux premiers tirs le font descendre de 8 puis 9 cellules. Les deux écrans confirment la victoire de l’adversaire à la troisième explosion.
+
 ## Physique du protocole 2.1
 
 - Les 44 tests du serveur passent avec le typage et la compilation. Les cas déterministes couvrent les projections simultanées, le souffle désactivé, le recul arrêté par un mur ou un hamster et la chute dans un puits après destruction de son plafond. À 31, 32, 35 et 36 cellules, les pertes sont respectivement de 0, 5, 5 et 10 PV.
