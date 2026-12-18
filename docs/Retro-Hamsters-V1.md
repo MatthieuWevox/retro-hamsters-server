@@ -88,7 +88,7 @@ Ces choix complètent les réponses restées ouvertes. Les centraliser dans la c
 | Terrain | Tailles de départ 160 × 90, 240 × 135, 320 × 180 et 480 × 270 cellules. Moyenne par défaut. Thème « Le bureau ». Tester les 16 hamsters sur la plus petite carte. |
 | Terriers | Par défaut, 30 % des cartes contiennent un terrier fermé. Ses 23 cellules libres en hauteur permettent d’ouvrir le plafond à la roquette sans perdre de PV depuis la position initiale (90°, puissance 100). Un impact proche blesse aussi le tireur. Les rebords sont à 14 cellules de hauteur. Un saut atteint 16 cellules de hauteur et parcourt jusqu’à 16 cellules horizontalement. |
 | Chutes | Compter le dénivelé des pieds sans le sommet de l’arc. À partir de quatre hauteurs (32 cellules), perdre 5 PV, puis 5 PV par demi-hauteur supplémentaire complète. Sortie par le bas éliminatoire. |
-| Physique | Portée du souffle de 14 cellules pour la roquette et de 11 pour la grenade. Propagation en 180 ms. Recul de 3 cellules au pistolet horizontal. Mèche de 3 000 ms. |
+| Physique | Portée du souffle de 9 cellules pour la roquette et de 11 pour la grenade. Propagation en 180 ms. Recul de 3 cellules au pistolet horizontal. Mèche de 3 000 ms. |
 | Mort subite | Horloge de jeu active hors pauses. Retrait de 5 PV à tous par tour. Si aucune équipe ne survit à la résolution simultanée, déclarer une égalité. |
 | Inventaire | Lance-roquettes et grenade illimités. Dix balles de pistolet par équipe, sans réapprovisionnement pendant la manche. Règles d’équilibrage ludiques paramétrables, publiées dans le contrat. |
 | Chat et emotes | Options secondaires pour les joueurs seulement, après validation du duel. Aucun impact sur l’état ou le chronomètre. |

@@ -75,12 +75,14 @@ En environnement Cloud équipé, Compose prend `CODEX_PROXY_CERT` comme valeur d
 | `fuseMs`, `waveMs` | Mèche de 500 à 6 000 ms et propagation visuelle de 1 à 200 ms |
 | `fallHeights` | Seuil fixé à 4 par le protocole. Les PV par palier dépendent de `rules.fallDamage`. |
 
-Pour limiter uniquement la portée de la roquette à 12 cellules en local, exécuter ces commandes **entre deux parties**. Redémarrer l’API ferme les sessions en mémoire. La valeur initiale se rétablit avec 14.
+La [migration 004](db/004_rocket_wave.sql) ramène le rayon du souffle de 14 à 9 cellules au prochain démarrage. Toute autre valeur existante reste inchangée.
+
+Pour limiter uniquement le souffle de la roquette à 7 cellules en local, exécuter ces commandes **entre deux parties**. Redémarrer l’API ferme les sessions en mémoire. La valeur initiale se rétablit avec 9.
 
 ```sh
 docker compose exec -T postgres psql -U hamsters -d hamsters -v ON_ERROR_STOP=1 <<'SQL'
 UPDATE game_rules
-SET physics = jsonb_set(physics, '{rocket,waveRadius}', '12')
+SET physics = jsonb_set(physics, '{rocket,waveRadius}', '7')
 WHERE version = 1;
 SQL
 docker compose restart api
@@ -118,7 +120,7 @@ La silhouette de collision occupe 7 × 8 cellules. Une demande de mouvement couv
 
 | Objet | Réserve d’équipe | Dégâts directs | Effets |
 |---|---|---|---|
-| Lance-roquettes, sélection initiale | ∞ | 65 PV | Vent et explosion à l’impact. Dégâts sur 18 cellules, souffle sur 14, cratère de rayon 11. |
+| Lance-roquettes, sélection initiale | ∞ | 65 PV | Vent et explosion à l’impact. Dégâts sur 18 cellules, souffle sur 9, cratère de rayon 11. |
 | Grenade | ∞ | 55 PV | Mèche de 3 s, jusqu’à deux rebonds puis roulage et arrêt. Rayon de dégâts de 15 cellules, souffle sur 11, sol intact. |
 | Pistolet | 10 | 40 PV | Recul de la cible jusqu’à 3 cellules. Une balle par tir accepté, même en cas de raté. |
 
