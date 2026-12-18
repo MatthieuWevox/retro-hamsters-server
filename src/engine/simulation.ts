@@ -18,6 +18,9 @@ type Changes = Pick<ActionReport, 'falls' | 'damage'>
 export type Piece = { seat: number; unit: Hamster }
 export type Effects = Pick<FxEvent, 'points' | 'durationMs'>
 
+// Rayon en cellules, indépendant du souffle et des dégâts. Rules V2 reste inchangé.
+const grenadeCrater = 9
+
 export function hurt({ seat, unit }: Piece, amount: number, cause: Damage['cause'], log: Damage[]) {
   const loss = Math.min(unit.hp, amount)
   if (loss > 0) {
@@ -162,8 +165,8 @@ export class Simulation {
     report.impact = impact
     const { damage, radius } = this.rules[kind]
     const wave = this.physics[kind]
-    if (kind === 'rocket')
-      report.changedRows = this.ground.dig(impact.x, impact.y, this.rules.rocket.crater)
+    const crater = kind === 'rocket' ? this.rules.rocket.crater : grenadeCrater
+    report.changedRows = this.ground.dig(impact.x, impact.y, crater)
 
     // Calculer tous les effets sur les positions d'origine. Libérer d'abord
     // les cases extérieures pour éviter que l'ordre des équipes avantage un camp.

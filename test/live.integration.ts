@@ -287,8 +287,9 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
   assert.deepEqual(recovered.players[0].inventory, full)
   assert.equal(recovered.revision, heartbeat.revision)
   // La reconnexion doit aussi permettre de recevoir les nouvelles actions, une fois chacune.
+  let terrain = recovered.terrain
   for (const [session, body] of [
-    [guest, { kind: 'grenade', direction: 'left', power: 100, angle: 90, commandId: 'g1', turnId: 2 }],
+    [guest, { kind: 'grenade', direction: 'left', power: 10, angle: -90, commandId: 'g1', turnId: 2 }],
     [host, { kind: 'pistol', direction: 'right', angle: 90, commandId: 'p1', turnId: 3 }],
   ] as const) {
     const fire = () => send('ActionAck', 200, route(session, 'actions'), { session, body })
@@ -300,10 +301,20 @@ test('HTTP + Redis réels · révisions, chat, mouvement, tir, inventaire et rep
     const snapshot = event.data.state
     assert.deepEqual(snapshot.players[1].inventory, full)
     assert.equal(snapshot.players[0].inventory.pistol, body.kind === 'pistol' ? 9 : 10)
-    assert.deepEqual(snapshot.terrain, recovered.terrain)
+    assert.deepEqual(snapshot.terrain, terrain)
     if (body.kind === 'grenade') {
       await delay(snapshot.resolutionUntil! - snapshot.serverTime + 50)
-      assert.equal((await state(host)).turn?.id, 3)
+      const next = await state(host)
+      assert.equal(next.turn?.id, 3)
+      await until(() => fresh.logical.some((e) => e.revision === receipt.revision + 1))
+      const blast = fresh.logical.find((e) => e.revision === receipt.revision + 1)
+      assert(blast && blast.type === 'actionResolved')
+      const { action, state: result } = check('GameEvent', blast).data
+      assert(action?.kind === 'grenade' && action.impact)
+      assert(action.changedRows.length > 0 && action.falls.length > 0)
+      assert.notDeepEqual(result.terrain, terrain)
+      assert.deepEqual(next.terrain, result.terrain)
+      terrain = next.terrain
     }
   }
   await leave(host)

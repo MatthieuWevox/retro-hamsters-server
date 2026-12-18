@@ -175,14 +175,40 @@ test('grenade sans vent, deux rebonds puis roulage et repos jusqu’à expiratio
   assert(end.x > touches[1].x && end.y === 44)
   assert(effects.points.slice(-50).every((p) => p.x === end.x && p.y === end.y))
   assert.equal(target.hp, 100)
+  assert.deepEqual(ground.terrain(), before)
   const blast = detonate()
   assert.equal(report.impact, null)
   assert.deepEqual(report.damage, [])
+  assert.deepEqual(report.changedRows, [])
   assert.deepEqual(blast.impact, end)
   assert.equal(blast.damage[0].cause, 'splash')
   assert(target.x > 78 && target.hp < 100)
-  assert.deepEqual(blast.changedRows, [])
-  assert.deepEqual(ground.terrain(), before)
+  assert.deepEqual(blast.changedRows, [45, 46, 47, 48, 49, 50, 51, 52, 53])
+  const after = ground.terrain()
+  for (let y = 45; y < after.height; y++)
+    for (let x = 0; x < after.width; x++) {
+      assert.equal(occupied(before, x, y), true)
+      assert.equal(occupied(after, x, y), Math.hypot(x - end.x, y - end.y) > 9)
+    }
+})
+
+test('la grenade perce le plancher même sans souffle et la chute dans la cavité blesse le tireur', () => {
+  const { act, ground, unit } = flat(45, {
+    ...physics,
+    grenade: { ...physics.grenade, waveRadius: 0 },
+  })
+  ground.dig(32, 64, 18)
+  const { detonate } = act({ ...grenade, angle: -90, power: 10 })
+  assert(detonate && ground.solid(32, 45))
+  assert.equal(unit.y, 44)
+  const blast = detonate()
+  assert(!ground.solid(32, 45))
+  assert.deepEqual(blast.falls, [{ seat: 1, hamster: 1, from: { x: 32, y: 44 }, to: { x: 32, y: 81 } }])
+  assert.deepEqual(blast.damage, [
+    { seat: 1, hamster: 1, amount: 41, cause: 'splash' },
+    { seat: 1, hamster: 1, amount: 10, cause: 'fall' },
+  ])
+  assert.equal(unit.hp, 49)
 })
 
 test('la grenade peut revenir sur le tireur après avoir rebondi sur un adversaire indemne', () => {
@@ -197,6 +223,15 @@ test('la grenade peut revenir sur le tireur après avoir rebondi sur un adversai
   assert.deepEqual(blast.damage, [{ seat: 1, hamster: 1, cause: 'hit', amount: rules.grenade.damage }])
 })
 
+test('une grenade qui explose en hauteur ne creuse pas le sol à sa verticale', () => {
+  const { act, ground } = flat(45, { ...physics, fuseMs: 500 })
+  const before = ground.terrain()
+  const blast = act({ ...grenade, angle: 90, power: 50 }).detonate?.()
+  assert(blast?.impact && blast.impact.y < 45 - 9)
+  assert.deepEqual(blast.changedRows, [])
+  assert.deepEqual(ground.terrain(), before)
+})
+
 test('mèche réglable, aucun rebond obligatoire et sortie de carte sans explosion', () => {
   const { act } = flat(
     45,
@@ -206,9 +241,13 @@ test('mèche réglable, aucun rebond obligatoire et sortie de carte sans explosi
   const low = act({ ...grenade, angle: -60, power: 10 })
   assert.equal(low.effects?.durationMs, 500)
   assert(low.detonate?.().impact)
-  const out = flat().act({ ...grenade, angle: 90, power: 100 })
+  const board = flat()
+  const before = board.ground.terrain()
+  const out = board.act({ ...grenade, angle: 90, power: 100 })
   assert(!out.detonate && out.effects && out.effects.durationMs < physics.fuseMs)
   assert.equal(out.report.impact, null)
+  assert.deepEqual(out.report.changedRows, [])
+  assert.deepEqual(board.ground.terrain(), before)
 })
 
 test('souffle immédiat de la roquette, atténué, bidirectionnel et indépendant des dégâts', () => {
