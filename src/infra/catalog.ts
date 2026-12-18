@@ -25,7 +25,7 @@ export function checkRules(value: unknown): asserts value is Rules {
     throw new Error('Géométrie ou dégâts incompatibles avec les terriers.')
 }
 
-const migrations = ['001_catalog.sql', '002_arsenal.sql', '003_physics.sql']
+const migrations = ['001_catalog.sql', '002_arsenal.sql', '003_physics.sql', '004_rocket_wave.sql']
 
 export function checkPhysics(physics: unknown, rules: Rules): asserts physics is Physics {
   if (

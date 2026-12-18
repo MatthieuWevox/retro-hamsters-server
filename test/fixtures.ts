@@ -8,7 +8,7 @@ export const physics: Physics = {
   version: 2,
   fallHeights: 4,
   waveMs: 180,
-  rocket: { waveRadius: 14, push: 10, lift: 5 },
+  rocket: { waveRadius: 9, push: 10, lift: 5 },
   grenade: { waveRadius: 11, push: 7, lift: 3 },
   fuseMs: 3000,
   pistol: { recoil: 3 },

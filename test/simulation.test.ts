@@ -230,6 +230,19 @@ test('souffle immédiat de la roquette, atténué, bidirectionnel et indépendan
   assert(unit.hp < 100 && unit.x === 32)
 })
 
+test('le souffle standard atteint huit cellules et s’arrête à neuf, sans réduire les dégâts', () => {
+  for (const distance of [8, 9, 10]) {
+    const { unit, players, act } = flat()
+    const target = players[1].hamsters[0]
+    target.x = unit.x + distance + 3
+    const { report } = act(rocket)
+    assert.equal(report.impact?.x, 32 + distance)
+    assert.equal(unit.x, distance === 8 ? 31 : 32)
+    assert.equal(unit.hp, 100 - Math.ceil(rules.rocket.damage * (1 - distance / rules.rocket.radius)))
+    assert.equal(target.x, 32 + distance + 3 + 7)
+  }
+})
+
 test('le pistolet ne repousse que la victime, sans franchir une paroi ou un voisin', () => {
   for (const barrier of ['none', 'wall', 'hamster', 'disabled']) {
     const { players, ground, act, unit } = flat(

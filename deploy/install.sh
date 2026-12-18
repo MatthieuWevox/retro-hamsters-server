@@ -3,8 +3,8 @@
 # une archive à la fin de ce fichier et renseigne bundle_sha256.
 set -euo pipefail
 
-server_rev=38bba03dc7f4020437b27fd76a2b190fa39fc817
-web_rev=2f88698f928f1abd8937a934812858514a58bb07
+server_rev=871adcdc9487be340b41bea5ccb68b326017c51f
+web_rev=1e1233f156f130cfa06dad1472f5e1b58cb5868a
 bundle_sha256=
 root=/opt/retro-hamsters
 target=$root/r1

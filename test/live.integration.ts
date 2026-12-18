@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -117,13 +118,13 @@ async function observe(t: TestContext, a: Adapter, host: Admission) {
 test('Compose · santé, migration PostgreSQL et règles effectivement publiées', async () => {
   assert.equal((await fetch(base + '/health/ready')).status, 200)
   const sql =
-    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version IN (1,2,3))'
+    'SELECT (SELECT count(*) FROM maps),(SELECT count(*) FROM items),(SELECT count(*) FROM game_rules),(SELECT count(*) FROM migrations WHERE version IN (1,2,3,4))'
   const rows = execFileSync(
     'docker',
     ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'hamsters', '-d', 'hamsters', '-tAc', sql],
     { encoding: 'utf8' },
   )
-  assert.equal(rows.trim(), '4|3|1|3')
+  assert.equal(rows.trim(), '4|3|1|4')
   assert.deepEqual(await send('Physics', 200, 'physics', { method: 'GET' }), physics)
   const host = await create(await adapter())
   assert.deepEqual((await state(host)).rules, {
@@ -131,6 +132,49 @@ test('Compose · santé, migration PostgreSQL et règles effectivement publiées
     burrowChance: Number(process.env.BURROW_CHANCE || 30),
   })
   await leave(host)
+})
+
+test('migration du souffle sur un ancien catalogue et conservation des valeurs personnalisées', () => {
+  const migration = readFileSync(new URL('../db/004_rocket_wave.sql', import.meta.url), 'utf8')
+  // La table temporaire masque le catalogue sans toucher aux parties de la pile.
+  const input = `BEGIN;
+CREATE TEMP TABLE game_rules (version integer, original integer, physics jsonb);
+INSERT INTO game_rules
+SELECT 1, r, jsonb_set('${JSON.stringify(physics)}'::jsonb, '{rocket,waveRadius}',to_jsonb(r))
+FROM unnest(ARRAY[0,7,9,14,16]) AS r;
+${migration}
+${migration}
+SELECT original, physics FROM game_rules ORDER BY original;
+ROLLBACK;`
+  const rows = execFileSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-X',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-U',
+      'hamsters',
+      '-d',
+      'hamsters',
+      '-qAt',
+    ],
+    { input, encoding: 'utf8' },
+  )
+    .trim()
+    .split('\n')
+  assert.equal(rows.length, 5)
+  for (const row of rows) {
+    const [original, value] = row.split('|')
+    assert.deepEqual(JSON.parse(value), {
+      ...physics,
+      rocket: { ...physics.rocket, waveRadius: original === '14' ? 9 : Number(original) },
+    })
+  }
 })
 
 test('ACL de lecture par partie et rôle, promotion, révocation du dernier accès et cloisonnement', async (t) => {
